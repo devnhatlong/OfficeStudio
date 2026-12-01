@@ -2,6 +2,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
+const { execFile } = require('child_process');
 
 const isDev = process.argv.includes('--dev');
 const DOC_RE = /\.(docx|html?|txt|md)$/i;
@@ -252,12 +253,146 @@ ipcMain.handle('file:print', () =>
   new Promise((resolve) => win.webContents.print({ printBackground: true }, (ok) => resolve(ok))),
 );
 
+// Thông tin máy in mặc định / ngoại tuyến lấy từ Windows (Chromium không cung cấp).
+function windowsPrinterInfo() {
+  if (process.platform !== 'win32') return Promise.resolve({});
+  return new Promise((resolve) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Printer | Select-Object Name,Default,WorkOffline | ConvertTo-Json -Compress'],
+      { timeout: 8000, windowsHide: true },
+      (err, stdout) => {
+        if (err) return resolve({});
+        try {
+          const arr = [].concat(JSON.parse(stdout || '[]'));
+          resolve(Object.fromEntries(arr.map((p) => [p.Name, { isDefault: !!p.Default, offline: !!p.WorkOffline }])));
+        } catch {
+          resolve({});
+        }
+      },
+    );
+  });
+}
+
+// Danh sách máy in cho màn hình In.
+ipcMain.handle('print:printers', async () => {
+  const [list, info] = await Promise.all([win.webContents.getPrintersAsync(), windowsPrinterInfo()]);
+  return list.map((p) => ({
+    name: p.name,
+    displayName: p.displayName || p.name,
+    description: p.description || '',
+    isDefault: !!(info[p.name]?.isDefault ?? p.isDefault),
+    offline: !!info[p.name]?.offline,
+  }));
+});
+
+// "Thuộc tính Máy in": mở hộp thoại cài đặt của driver máy in (Printing Preferences) giống Word.
+ipcMain.handle('print:properties', (_e, name) =>
+  new Promise((resolve) => {
+    if (process.platform !== 'win32' || typeof name !== 'string' || !name) return resolve(false);
+    execFile('rundll32.exe', ['printui.dll,PrintUIEntry', '/e', '/n', name], { windowsHide: false }, (err) => resolve(!err));
+  }),
+);
+
+// In trực tiếp (không hộp thoại) với cài đặt chọn trong màn hình In.
+ipcMain.handle('print:run', (_e, o) =>
+  new Promise((resolve) => {
+    win.webContents.print(
+      {
+        silent: true,
+        printBackground: true,
+        deviceName: o.deviceName,
+        copies: o.copies,
+        collate: o.collate,
+        duplexMode: o.duplexMode,
+        landscape: o.landscape,
+        pagesPerSheet: o.pagesPerSheet,
+        ...(o.pageSize ? { pageSize: o.pageSize } : {}),
+        ...(o.pageRanges && o.pageRanges.length ? { pageRanges: o.pageRanges } : {}),
+      },
+      (ok, reason) => resolve({ ok, reason: reason || '' }),
+    );
+  }),
+);
+
 ipcMain.on('edit', (_e, cmd) => {
   const wc = win && win.webContents;
   if (wc && ['cut', 'copy', 'paste', 'pasteAndMatchStyle', 'selectAll'].includes(cmd)) wc[cmd]();
 });
 
 ipcMain.handle('clipboard:text', () => clipboard.readText());
+// Nội dung bộ nhớ tạm cho "Tùy chọn Dán" / "Dán Đặc biệt".
+// ---- Lịch sử bộ nhớ tạm của Windows (Win+V) cho ngăn "Bộ nhớ tạm" ----
+// Chromium/Electron không đọc được lịch sử này nên dùng một chương trình C# nhỏ (electron/cliphist.cs),
+// biên dịch tại máy bằng csc.exe có sẵn trong .NET Framework và lưu trong thư mục dữ liệu của app.
+let clipHistExe = null;
+async function ensureClipHistExe() {
+  if (process.platform !== 'win32') return null;
+  if (clipHistExe) return clipHistExe;
+  const crypto = require('crypto');
+  const src = await fs.readFile(path.join(__dirname, 'cliphist.cs'), 'utf8');
+  const hash = crypto.createHash('sha1').update(src).digest('hex').slice(0, 10);
+  const dir = path.join(app.getPath('userData'), 'tools');
+  const exe = path.join(dir, `cliphist-${hash}.exe`);
+  try {
+    await fs.access(exe);
+    return (clipHistExe = exe);
+  } catch {
+    /* chưa có: biên dịch */
+  }
+  await fs.mkdir(dir, { recursive: true });
+  const srcFile = path.join(dir, `cliphist-${hash}.cs`);
+  await fs.writeFile(srcFile, src, 'utf8');
+  const winDir = process.env.WINDIR || 'C:\\Windows';
+  const fw = path.join(winDir, 'Microsoft.NET', process.arch === 'ia32' ? 'Framework' : 'Framework64', 'v4.0.30319');
+  const wm = path.join(winDir, 'System32', 'WinMetadata');
+  const args = [
+    '/nologo', '/target:exe', '/platform:anycpu', `/out:${exe}`,
+    `/r:${path.join(fw, 'System.Runtime.dll')}`, `/r:${path.join(fw, 'System.Drawing.dll')}`,
+    `/r:${path.join(wm, 'Windows.ApplicationModel.winmd')}`, `/r:${path.join(wm, 'Windows.Storage.winmd')}`,
+    `/r:${path.join(wm, 'Windows.Foundation.winmd')}`, srcFile,
+  ];
+  await new Promise((resolve, reject) =>
+    execFile(path.join(fw, 'csc.exe'), args, { windowsHide: true, timeout: 60000 }, (err, stdout) =>
+      err ? reject(new Error(stdout || err.message)) : resolve(),
+    ),
+  );
+  return (clipHistExe = exe);
+}
+
+ipcMain.handle('clipboard:history', async () => {
+  try {
+    const exe = await ensureClipHistExe();
+    if (!exe) return { enabled: false, items: [], error: 'unsupported' };
+    const json = await new Promise((resolve, reject) =>
+      execFile(exe, ['24'], { windowsHide: true, timeout: 30000, maxBuffer: 256 * 1024 * 1024, encoding: 'utf8' }, (err, stdout) =>
+        err ? reject(err) : resolve(stdout),
+      ),
+    );
+    return JSON.parse(json);
+  } catch (err) {
+    console.error('[clipboard:history]', err);
+    return { enabled: false, items: [], error: String(err && err.message ? err.message : err) };
+  }
+});
+
+// (Electron 45: clipboard.read() trả về các ClipboardItem theo MIME, giống API của trình duyệt.)
+ipcMain.handle('clipboard:read', async () => {
+  const out = { html: '', text: '', image: null, formats: [] };
+  try {
+    for (const item of await clipboard.read()) {
+      out.formats.push(...item.types);
+      const get = async (type) => (item.types.includes(type) ? item.getType(type) : null);
+      if (!out.html) out.html = (await (await get('text/html'))?.text()) ?? '';
+      if (!out.text) out.text = (await (await get('text/plain'))?.text()) ?? '';
+      const png = !out.image && (await get('image/png'));
+      if (png) out.image = `data:image/png;base64,${Buffer.from(await png.arrayBuffer()).toString('base64')}`;
+    }
+  } catch (err) {
+    console.error('[clipboard]', err);
+  }
+  return out;
+});
 ipcMain.handle('shell:show', (_e, p) => shell.showItemInFolder(p));
 ipcMain.handle('app:pending-file', () => {
   const f = pendingFile;

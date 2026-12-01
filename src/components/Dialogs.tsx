@@ -1,7 +1,9 @@
 // Các hộp thoại: liên kết, đếm từ, thu phóng, đoạn văn, thiết lập trang, phông chữ, bảng, giới thiệu.
 import { useState, type ReactNode } from 'react';
 import type { AppApi, ModalState } from '../appTypes';
-import { Modal } from './ui';
+import { Modal, SpinField } from './ui';
+import { PageSetupDialog } from './PageSetupDialog';
+import { PasteDefaultsDialog, PasteSpecialDialog } from './PasteMenu';
 import { AppLogo } from './TitleBar';
 import { ParagraphDialog } from './ParagraphDialog';
 import { FONTS, FONT_SIZES, currentFontFamily, currentFontSize, setFontSize } from '../editor/format';
@@ -54,13 +56,17 @@ export function Dialogs(props: Props) {
     case 'paragraph':
       return <ParagraphDialogHost {...props} />;
     case 'page':
-      return <PageDialog {...props} />;
+      return <PageSetupDialog app={props.app} close={props.close} initialTab={props.modal.tab} />;
     case 'font':
       return <FontDialog {...props} />;
     case 'table':
       return <TableDialog {...props} />;
     case 'about':
       return <AboutDialog {...props} />;
+    case 'pasteSpecial':
+      return <PasteSpecialDialog editor={props.app.editor} close={props.close} />;
+    case 'pasteDefaults':
+      return <PasteDefaultsDialog close={props.close} />;
   }
 }
 
@@ -170,63 +176,6 @@ function ZoomDialog({ app, close }: Props) {
 
 function ParagraphDialogHost({ app, close }: Props) {
   return <ParagraphDialog editor={app.editor} close={close} onSetDefault={app.setParaDefaults} />;
-}
-
-function PageDialog({ app, close }: Props) {
-  const t = useT();
-  const [p, setP] = useState<PageSettings>(app.page);
-  const size = pageSizeCm(p);
-  const label: Record<keyof PageSettings['margins'], TKey> = { top: 'dlg.top', bottom: 'dlg.bottom', left: 'dlg.left', right: 'dlg.right' };
-  const m = (k: keyof PageSettings['margins']) => (
-    <label className="field inline">
-      {t(label[k])}
-      <input
-        type="number"
-        min={0}
-        max={10}
-        step={0.1}
-        value={p.margins[k]}
-        onChange={(e) => setP({ ...p, margins: { ...p.margins, [k]: Math.max(0, parseFloat(e.target.value || '0')) } })}
-      />
-      cm
-    </label>
-  );
-  const valid = size.w - p.margins.left - p.margins.right > 2 && size.h - p.margins.top - p.margins.bottom > 2;
-  return (
-    <Modal title={t('dlg.pageSetup')} onClose={close} width={460} footer={<Buttons onOk={() => { if (valid) { app.setPage(p); close(); } }} close={close} />}>
-      <fieldset>
-        <legend>{t('dlg.margins')}</legend>
-        <div className="grid2">
-          {m('top')}
-          {m('bottom')}
-          {m('left')}
-          {m('right')}
-        </div>
-        {!valid && <p className="error small">{t('dlg.marginsTooBig')}</p>}
-      </fieldset>
-      <fieldset>
-        <legend>{t('dlg.paper')}</legend>
-        <label className="field inline">
-          {t('dlg.paperSize')}
-          <select value={p.paper} onChange={(e) => setP({ ...p, paper: e.target.value as PaperKey })}>
-            {(Object.keys(PAPERS) as PaperKey[]).map((k) => (
-              <option key={k} value={k}>
-                {PAPERS[k].label} ({PAPERS[k].w} × {PAPERS[k].h} cm)
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="row-gap">
-          <label className="radio">
-            <input type="radio" checked={p.orientation === 'portrait'} onChange={() => setP({ ...p, orientation: 'portrait' })} /> {t('portrait')}
-          </label>
-          <label className="radio">
-            <input type="radio" checked={p.orientation === 'landscape'} onChange={() => setP({ ...p, orientation: 'landscape' })} /> {t('landscape')}
-          </label>
-        </div>
-      </fieldset>
-    </Modal>
-  );
 }
 
 function FontDialog({ app, close }: Props) {

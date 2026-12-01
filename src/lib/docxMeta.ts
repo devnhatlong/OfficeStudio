@@ -5,7 +5,7 @@
 //   nội dung nhúng; ngược lại đọc bằng mammoth và chỉ lấy khổ giấy/lề từ tệp.
 import JSZip from 'jszip';
 import type { JSONContent } from '@tiptap/react';
-import { PAPERS, type PageSettings, type PaperKey } from './page';
+import { matchPaper, type PageSettings } from './page';
 import type { ParaDefaults } from './paraDefaults';
 
 const PART = 'officestudio/content.xml';
@@ -31,6 +31,21 @@ function fromBase64(b64: string) {
 
 export async function embedMeta(bytes: Uint8Array, payload: { doc: JSONContent; page: PageSettings; paraDefaults: ParaDefaults | null }) {
   const zip = await JSZip.loadAsync(bytes);
+  // Lề đối xứng: thư viện docx không hỗ trợ nên tự thêm <w:mirrorMargins/> vào settings.xml
+  // (đặt ngay sau displayBackgroundShape cho đúng thứ tự phần tử mà Word yêu cầu).
+  // Thư viện docx không hỗ trợ lề đối xứng và gáy-ở-trên nên tự thêm vào settings.xml,
+  // ngay sau displayBackgroundShape (mirrorMargins đứng trước gutterAtTop theo thứ tự Word yêu cầu).
+  const settings = zip.file('word/settings.xml');
+  const flags = [payload.page.mirror && '<w:mirrorMargins/>', payload.page.gutter && payload.page.gutterPos === 'top' && '<w:gutterAtTop/>']
+    .filter(Boolean)
+    .join('');
+  if (flags && settings) {
+    let xml = await settings.async('string');
+    xml = xml.includes('<w:displayBackgroundShape/>')
+      ? xml.replace('<w:displayBackgroundShape/>', `<w:displayBackgroundShape/>${flags}`)
+      : xml.replace(/(<w:settings\b[^>]*>)/, `$1${flags}`);
+    zip.file('word/settings.xml', xml);
+  }
   const docXml = await zip.file('word/document.xml')!.async('string');
   const json = JSON.stringify({ v: 1, hash: await sha256(docXml), ...payload });
   zip.file(PART, `<?xml version="1.0" encoding="UTF-8"?>\n<officestudio xmlns="urn:officestudio:writer" v="1">${toBase64(json)}</officestudio>`);
@@ -62,10 +77,18 @@ export async function readMeta(bytes: Uint8Array): Promise<DocxMeta> {
       /* phần nhúng hỏng: bỏ qua */
     }
   }
-  return { page: parsePage(docXml) };
+  const page = parsePage(docXml);
+  const settingsXml = await zip.file('word/settings.xml')?.async('string');
+  const on = (tag: string) => !!settingsXml && new RegExp(`<w:${tag}(?![^>]*w:val="(?:false|0)")`).test(settingsXml);
+  if (page) {
+    if (on('mirrorMargins')) page.mirror = true;
+    if (on('gutterAtTop')) page.gutterPos = 'top';
+    if (on('evenAndOddHeaders')) page.diffOddEven = true;
+  }
+  return { page };
 }
 
-/** Đọc khổ giấy, hướng và lề từ thẻ w:sectPr cuối cùng của tài liệu. */
+/** Đọc thiết lập trang từ thẻ w:sectPr cuối cùng của tài liệu. */
 function parsePage(xml: string): PageSettings | undefined {
   const sect = xml.slice(xml.lastIndexOf('<w:sectPr'));
   const pgSz = sect.match(/<w:pgSz\b[^>]*>/)?.[0];
@@ -78,21 +101,19 @@ function parsePage(xml: string): PageSettings | undefined {
   const w = num(pgSz, 'w');
   const h = num(pgSz, 'h');
   if (!w || !h) return undefined;
-  const landscape = w > h || /w:orient="landscape"/.test(pgSz);
-  const [pw, ph] = [Math.min(w, h), Math.max(w, h)];
-  let paper: PaperKey = 'A4';
-  let best = Infinity;
-  for (const [k, p] of Object.entries(PAPERS) as [PaperKey, (typeof PAPERS)[PaperKey]][]) {
-    const d = Math.abs(p.w - pw) + Math.abs(p.h - ph);
-    if (d < best) {
-      best = d;
-      paper = k;
-    }
-  }
   const r = (v: number) => Math.round(v * 100) / 100;
+  const landscape = w > h || /w:orient="landscape"/.test(pgSz);
+  const paper = matchPaper(w, h);
+  const vAlign = sect.match(/<w:vAlign w:val="(\w+)"/)?.[1];
   return {
     paper,
+    custom: paper === 'Custom' ? { w: r(Math.min(w, h)), h: r(Math.max(w, h)) } : undefined,
     orientation: landscape ? 'landscape' : 'portrait',
     margins: { top: r(num(pgMar, 'top')), right: r(num(pgMar, 'right')), bottom: r(num(pgMar, 'bottom')), left: r(num(pgMar, 'left')) },
+    gutter: r(num(pgMar, 'gutter')) || undefined,
+    headerDist: r(num(pgMar, 'header')) || 1.27,
+    footerDist: r(num(pgMar, 'footer')) || 1.27,
+    diffFirst: /<w:titlePg(?![^>]*w:val="(?:false|0)")/.test(sect),
+    vAlign: vAlign === 'center' || vAlign === 'bottom' ? vAlign : vAlign === 'both' ? 'justify' : undefined,
   };
 }

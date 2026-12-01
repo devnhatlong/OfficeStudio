@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/react';
 import type { PainterData } from './editor/format';
-import type { PageSettings } from './lib/page';
+import type { MarginSetting, PageSettings } from './lib/page';
 import type { ParaDefaults } from './lib/paraDefaults';
 
 export type ModalState =
@@ -8,10 +8,12 @@ export type ModalState =
   | { kind: 'wordcount' }
   | { kind: 'zoom' }
   | { kind: 'paragraph' }
-  | { kind: 'page' }
+  | { kind: 'page'; tab?: 'margins' | 'paper' | 'layout' }
   | { kind: 'font' }
   | { kind: 'table' }
-  | { kind: 'about' };
+  | { kind: 'about' }
+  | { kind: 'pasteSpecial' }
+  | { kind: 'pasteDefaults' };
 
 export type ViewMode = 'print' | 'web';
 export type BackstageView = 'home' | 'new' | 'open' | 'info' | 'print' | 'export' | 'options';
@@ -35,6 +37,12 @@ export interface AppApi {
   /** Định dạng đoạn mặc định (kiểu Normal) của tài liệu hiện tại; null = mặc định sẵn có. */
   paraDefaults: ParaDefaults | null;
   setParaDefaults: (d: ParaDefaults, scope: 'doc' | 'all') => void;
+  /** Lề tùy chỉnh gần nhất (mục có ngôi sao trong menu Lề). */
+  lastMargins: MarginSetting | null;
+  /** Lưu thiết lập trang làm mặc định cho tài liệu mới. */
+  setDefaultPage: (p: PageSettings) => void;
+  /** Mở/đóng ngăn Bộ nhớ tạm (nút ↘ của nhóm Bộ nhớ tạm). */
+  toggleClipboardPane: () => void;
   togglePainter: () => void;
   openFind: (mode: 'find' | 'replace') => void;
   openModal: (m: ModalState) => void;

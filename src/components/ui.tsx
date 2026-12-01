@@ -77,7 +77,7 @@ export const Col = ({ children }: { children: ReactNode }) => <div className="co
 export const Sep = () => <span className="sep" />;
 
 /** Khung nổi gắn với một phần tử (vẽ qua portal để không bị Ribbon cắt). */
-export function Popup({ anchor, onClose, children, className = '' }: { anchor: RefObject<HTMLElement | null>; onClose: () => void; children: ReactNode; className?: string }) {
+export function Popup({ anchor, onClose, children, className = '', width }: { anchor: RefObject<HTMLElement | null>; onClose: () => void; children: ReactNode; className?: string; width?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ top: -9999, left: -9999 });
 
@@ -112,7 +112,7 @@ export function Popup({ anchor, onClose, children, className = '' }: { anchor: R
   }, [anchor, onClose]);
 
   return createPortal(
-    <div ref={ref} className={`popup ${className}`} style={pos}>
+    <div ref={ref} className={`popup ${className}`} style={width ? { ...pos, width, minWidth: 0 } : pos}>
       {children}
     </div>,
     document.body,
@@ -404,7 +404,7 @@ export function Combo({ value, options, onCommit, width, title, renderOption, nu
         <ChevronDown size={11} />
       </button>
       {open && list.length > 0 && (
-        <Popup anchor={anchor} onClose={() => setOpen(false)} className="combo-list">
+        <Popup anchor={anchor} onClose={() => setOpen(false)} className={`combo-list ${numeric ? 'numeric' : ''}`} width={numeric ? width : undefined}>
           {list.map((o) => (
             <button key={o} type="button" className={`combo-item ${o === value ? 'checked' : ''}`} onMouseDown={(e) => { e.preventDefault(); commit(o); }}>
               {renderOption ? renderOption(o) : o}

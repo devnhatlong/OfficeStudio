@@ -5,8 +5,9 @@ import type { AppApi, BackstageView } from '../appTypes';
 import { getTemplates, type Template } from '../templates';
 import { baseName } from '../lib/files';
 import { desktop } from '../lib/desktop';
-import { pageSizeCm, PAPERS } from '../lib/page';
+import { pageSizeCm, paperLabel } from '../lib/page';
 import { LANGS, fmtNum, useI18n } from '../i18n';
+import { PrintView } from './PrintView';
 
 interface Props {
   app: AppApi;
@@ -17,9 +18,12 @@ interface Props {
   docPath: string | null;
   docName: string;
   pages: number;
+  currentPage: number;
+  notify: (msg: string) => void;
+  fail: (msg: string, detail?: string) => void;
 }
 
-export function Backstage({ app, view, setView, close, recent, docPath, docName, pages }: Props) {
+export function Backstage({ app, view, setView, close, recent, docPath, docName, pages, currentPage, notify, fail }: Props) {
   const { t, lang, setLang } = useI18n();
   const run = (fn: () => unknown) => async () => {
     close();
@@ -68,7 +72,6 @@ export function Backstage({ app, view, setView, close, recent, docPath, docName,
   const size = pageSizeCm(app.page);
   const cc = app.editor.storage.characterCount;
   const orient = app.page.orientation === 'portrait' ? t('orient.portrait') : t('orient.landscape');
-  const m = app.page.margins;
 
   return (
     <div className="backstage">
@@ -92,6 +95,11 @@ export function Backstage({ app, view, setView, close, recent, docPath, docName,
           {t('bs.close')}
         </button>
       </nav>
+      {view === 'print' ? (
+        <section className="bs-content pv-mode">
+          <PrintView app={app} pages={pages} currentPage={currentPage} close={close} notify={notify} fail={fail} />
+        </section>
+      ) : (
       <section className="bs-content">
         {view === 'home' && (
           <>
@@ -142,21 +150,9 @@ export function Backstage({ app, view, setView, close, recent, docPath, docName,
               <span>{fmtNum(lang, cc.characters())}</span>
               <span>{t('bs.paper')}</span>
               <span>
-                {PAPERS[app.page.paper].label} ({size.w} × {size.h} cm), {orient}
+                {paperLabel(app.page, t('paper.custom'))} ({size.w} × {size.h} cm), {orient}
               </span>
             </div>
-          </>
-        )}
-        {view === 'print' && (
-          <>
-            <h1>{t('bs.print')}</h1>
-            <button type="button" className="bs-primary" onClick={run(app.print)}>
-              <Printer size={18} /> {t('bs.printBtn')}
-            </button>
-            <p className="muted">{t('bs.printDesc', { paper: PAPERS[app.page.paper].label, orient, t: m.top, b: m.bottom, l: m.left, r: m.right })}</p>
-            <button type="button" className="link-btn" onClick={() => { close(); app.openModal({ kind: 'page' }); }}>
-              {t('bs.pageSetup')}
-            </button>
           </>
         )}
         {view === 'export' && (
@@ -188,6 +184,7 @@ export function Backstage({ app, view, setView, close, recent, docPath, docName,
           </>
         )}
       </section>
+      )}
     </div>
   );
 }

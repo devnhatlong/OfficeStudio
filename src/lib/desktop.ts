@@ -4,6 +4,35 @@ export interface FileFilter {
   extensions: string[];
 }
 
+export interface ClipboardContent {
+  html: string;
+  text: string;
+  /** Ảnh dạng data URL (PNG) hoặc null. */
+  image: string | null;
+  formats: string[];
+}
+
+export interface PrinterInfo {
+  name: string;
+  displayName: string;
+  description: string;
+  isDefault: boolean;
+  offline: boolean;
+}
+
+export interface PrintOptions {
+  deviceName: string;
+  copies: number;
+  collate: boolean;
+  duplexMode: 'simplex' | 'longEdge' | 'shortEdge';
+  landscape: boolean;
+  pagesPerSheet: number;
+  /** Khổ giấy gửi cho máy in: tên khổ chuẩn (A3, A4, A5, Letter, Legal) hoặc kích thước micromet. */
+  pageSize: string | { width: number; height: number };
+  /** Chỉ số trang tính từ 0. Rỗng = tất cả. */
+  pageRanges: { from: number; to: number }[];
+}
+
 export interface DesktopApi {
   openDialog(): Promise<string | null>;
   openImageDialog(): Promise<string | null>;
@@ -14,8 +43,16 @@ export interface DesktopApi {
   writeFile(path: string, data: Uint8Array | string): Promise<void>;
   printToPdf(path: string): Promise<void>;
   print(): Promise<boolean>;
+  getPrinters?(): Promise<PrinterInfo[]>;
+  printWith?(opts: PrintOptions): Promise<{ ok: boolean; reason: string }>;
+  /** Mở hộp thoại cài đặt của driver máy in (chỉ Windows). */
+  printerProperties?(name: string): Promise<boolean>;
+  platform?: string;
   edit(cmd: 'cut' | 'copy' | 'paste' | 'pasteAndMatchStyle' | 'selectAll'): void;
   readClipboardText(): Promise<string>;
+  readClipboard?(): Promise<ClipboardContent>;
+  /** Lịch sử bộ nhớ tạm của Windows (Win+V). */
+  clipboardHistory?(): Promise<{ enabled: boolean; items: { text: string; html: string; image: string | null; type: string }[]; error?: string }>;
   showInFolder(path: string): Promise<void>;
   pendingFile(): Promise<string | null>;
   setDirty(dirty: boolean): void;

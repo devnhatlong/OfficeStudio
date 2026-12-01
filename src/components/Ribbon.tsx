@@ -19,7 +19,10 @@ import {
   FONTS, FONT_SIZES, STYLES, applyStyle, changeCase, currentFontFamily, currentFontSize, currentStyle, growFont, indent,
   outdent, setFontSize, sortParagraphs,
 } from '../editor/format';
-import { MARGIN_PRESETS, PAPERS, type PaperKey } from '../lib/page';
+import { PAPERS, STD_PAPERS } from '../lib/page';
+import { MarginMenu } from './MarginMenu';
+import { PasteIcon, PasteMenu } from './PasteMenu';
+import { CopyIcon, CutIcon, FormatPainterIcon } from './icons';
 import { desktop } from '../lib/desktop';
 import { LANGS, fmtNum, useI18n, useT, type Lang, type TKey } from '../i18n';
 
@@ -121,29 +124,24 @@ function HomeTab({ app }: { app: AppApi }) {
 
   return (
     <>
-      <Group label={t('g.clipboard')}>
+      <Group label={t('g.clipboard')} onLauncher={app.toggleClipboardPane}>
         <Dropdown
-          trigger={(toggle) => (
-            <div className="big-split">
-              <BigBtn icon={<ClipboardPaste size={B} />} label={t('paste')} onClick={() => edit('paste')} />
+          className="paste-popup"
+          trigger={(toggle, open) => (
+            <div className={`big-split ${open ? 'open' : ''}`}>
+              <BigBtn icon={<PasteIcon variant="keep" size={B + 4} />} label={t('paste')} title={t('paste.tip')} onClick={() => edit('paste')} />
               <button type="button" className="big-split-arrow" onMouseDown={(e) => e.preventDefault()} onClick={toggle} title={t('paste.options')}>
                 <ChevronDown size={11} />
               </button>
             </div>
           )}
         >
-          {(close) => (
-            <>
-              <MenuTitle>{t('paste.options')}</MenuTitle>
-              <MenuItem icon={<ClipboardPaste size={I} />} label={t('paste.keep')} hint="Ctrl+V" onClick={() => { edit('paste'); close(); }} />
-              <MenuItem icon={<FileText size={I} />} label={t('paste.text')} hint="Ctrl+Shift+V" onClick={() => { edit('pasteAndMatchStyle'); close(); }} />
-            </>
-          )}
+          {(close) => <PasteMenu app={app} close={close} />}
         </Dropdown>
         <Col>
-          <Btn icon={<Scissors size={I} />} label={t('cut')} title={t('cut.tip')} onClick={() => edit('cut')} disabled={editor.state.selection.empty} />
-          <Btn icon={<Copy size={I} />} label={t('copy')} title={t('copy.tip')} onClick={() => edit('copy')} disabled={editor.state.selection.empty} />
-          <Btn icon={<Paintbrush size={I} />} label={t('painter')} title={t('painter.tip')} active={!!app.painter} onClick={app.togglePainter} />
+          <Btn icon={<CutIcon />} label={t('cut')} title={t('cut.tip')} onClick={() => edit('cut')} disabled={editor.state.selection.empty} />
+          <Btn icon={<CopyIcon />} label={t('copy')} title={t('copy.tip')} onClick={() => edit('copy')} disabled={editor.state.selection.empty} />
+          <Btn icon={<FormatPainterIcon />} label={t('painter')} title={t('painter.tip')} active={!!app.painter} onClick={app.togglePainter} />
         </Col>
       </Group>
 
@@ -536,25 +534,15 @@ function LayoutTab({ app }: { app: AppApi }) {
   return (
     <>
       <Group label={t('g.pageSetup')} onLauncher={() => app.openModal({ kind: 'page' })}>
-        <MenuBtn big icon={<Maximize2 size={B} />} label={t('margins')} title={t('margins.tip')}>
+        <MenuBtn big className="mm-popup" icon={<Maximize2 size={B} />} label={t('margins')} title={t('margins.tip')}>
           {(close) => (
-            <>
-              {MARGIN_PRESETS.map((p) => (
-                <MenuItem
-                  key={p.id}
-                  label={
-                    <span className="margin-item">
-                      <b>{t(`margin.${p.id}` as TKey)}</b>
-                      <small>{t('margins.detail', { t: p.m.top, b: p.m.bottom, l: p.m.left, r: p.m.right })}</small>
-                    </span>
-                  }
-                  checked={JSON.stringify(p.m) === JSON.stringify(page.margins)}
-                  onClick={() => { setPage({ ...page, margins: p.m }); close(); }}
-                />
-              ))}
-              <MenuSep />
-              <MenuItem label={t('margins.custom')} onClick={() => { app.openModal({ kind: 'page' }); close(); }} />
-            </>
+            <MarginMenu
+              page={page}
+              lastCustom={app.lastMargins}
+              onPick={(s) => setPage({ ...page, margins: s.m, mirror: !!s.mirror })}
+              onCustom={() => app.openModal({ kind: 'page' })}
+              close={close}
+            />
           )}
         </MenuBtn>
         <MenuBtn big icon={page.orientation === 'portrait' ? <RectangleVertical size={B} /> : <RectangleHorizontal size={B} />} label={t('orientation')} title={t('orientation.tip')}>
@@ -568,7 +556,7 @@ function LayoutTab({ app }: { app: AppApi }) {
         <MenuBtn big icon={<FileText size={B} />} label={t('paperSize')} title={t('paperSize')}>
           {(close) => (
             <>
-              {(Object.keys(PAPERS) as PaperKey[]).map((k) => (
+              {STD_PAPERS.map((k) => (
                 <MenuItem
                   key={k}
                   label={
@@ -583,6 +571,8 @@ function LayoutTab({ app }: { app: AppApi }) {
                   onClick={() => { setPage({ ...page, paper: k }); close(); }}
                 />
               ))}
+              <MenuSep />
+              <MenuItem label={t('paper.more')} checked={page.paper === 'Custom'} onClick={() => { app.openModal({ kind: 'page', tab: 'paper' }); close(); }} />
             </>
           )}
         </MenuBtn>

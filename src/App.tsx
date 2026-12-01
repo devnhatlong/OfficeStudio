@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { EditorContent, useEditor, type Editor, type JSONContent } from '@tiptap/react';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { buildExtensions } from './editor/extensions';
 import type { PageLayout } from './editor/pagination';
 import { applyPainter, capturePainter, type PainterData } from './editor/format';
-import { CM, DEFAULT_PAGE, PAGE_GAP, pageSizeCm, type PageSettings } from './lib/page';
+import { pasteHtml, pasteModeFor } from './editor/paste';
+import { CM, DEFAULT_PAGE, PAGE_GAP, findPreset, layoutMargins, mirrorShift, pageSizeCm, type MarginSetting, type PageSettings } from './lib/page';
 import { desktop } from './lib/desktop';
 import { I18nProvider, makeT, type Lang } from './i18n';
 import { paraDefaultsCss, type ParaDefaults } from './lib/paraDefaults';
@@ -18,6 +19,7 @@ import { StatusBar } from './components/StatusBar';
 import { FindPanel } from './components/FindPanel';
 import { Backstage } from './components/Backstage';
 import { Dialogs } from './components/Dialogs';
+import { ClipboardPane, useClipboardHistory } from './components/ClipboardPane';
 
 const PREFS_KEY = 'officestudio.writer.prefs';
 const RECENT_KEY = 'officestudio.writer.recent';
@@ -31,9 +33,12 @@ interface Prefs {
   lang: Lang;
   /** Mặc định đoạn văn cho tài liệu mới ("Đặt làm Mặc định" → mọi tài liệu mới). */
   paraDefaults: ParaDefaults | null;
+  lastMargins: MarginSetting | null;
+  /** Thiết lập trang cho tài liệu mới ("Đặt làm Mặc định" trong Thiết lập trang). */
+  defaultPage: PageSettings | null;
 }
 function loadPrefs(): Prefs {
-  const d: Prefs = { page: DEFAULT_PAGE, zoom: 1, showRuler: true, spellcheck: true, lang: 'vi', paraDefaults: null };
+  const d: Prefs = { page: DEFAULT_PAGE, zoom: 1, showRuler: true, spellcheck: true, lang: 'vi', paraDefaults: null, lastMargins: null, defaultPage: null };
   try {
     return { ...d, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') };
   } catch {
@@ -67,6 +72,21 @@ function download(data: Uint8Array | string, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+/** Một tờ giấy (nền trắng + dấu góc lề) phía sau vùng soạn thảo. */
+function Sheet({ index, top, W, H, page }: { index: number; top: number; W: number; H: number; page: PageSettings }) {
+  const m = layoutMargins(page);
+  const shift = mirrorShift(page, index);
+  const [l, r] = shift ? [m.right, m.left] : [m.left, m.right];
+  return (
+    <div className="sheet" style={{ top, height: H, width: W, left: shift }}>
+      <span className="crop tl" style={{ left: l * CM, top: m.top * CM }} />
+      <span className="crop tr" style={{ right: r * CM, top: m.top * CM }} />
+      <span className="crop bl" style={{ left: l * CM, bottom: m.bottom * CM }} />
+      <span className="crop br" style={{ right: r * CM, bottom: m.bottom * CM }} />
+    </div>
+  );
+}
+
 export default function App() {
   const prefs = useMemo(loadPrefs, []);
   const [page, setPage] = useState<PageSettings>(prefs.page);
@@ -77,6 +97,8 @@ export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('print');
   const [lang, setLang] = useState<Lang>(prefs.lang === 'en' ? 'en' : 'vi');
   const [globalDefaults, setGlobalDefaults] = useState<ParaDefaults | null>(prefs.paraDefaults ?? null);
+  const [lastMargins, setLastMargins] = useState<MarginSetting | null>(prefs.lastMargins ?? null);
+  const [defaultPage, setDefaultPage] = useState<PageSettings | null>(prefs.defaultPage ?? null);
   const [docDefaults, setDocDefaults] = useState<ParaDefaults | null>(prefs.paraDefaults ?? null);
   const t = useMemo(() => makeT(lang), [lang]);
   // name = null: tài liệu chưa đặt tên, hiển thị "Tài liệu{n}" / "Document{n}" theo ngôn ngữ.
@@ -123,9 +145,17 @@ export default function App() {
     editorProps: {
       attributes: { class: 'doc', spellcheck: String(prefs.spellcheck) },
       handlePaste: (_view, event) => {
+        const html = event.clipboardData?.getData('text/html') ?? '';
         const files = Array.from(event.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
-        if (!files.length) return false;
-        void insertImageFiles(files);
+        if (files.length && !html) {
+          void insertImageFiles(files);
+          return true;
+        }
+        // Kiểu dán: nút trong menu Dán, hoặc "Đặt Dán Mặc định" (trong tài liệu / từ chương trình khác).
+        const mode = pasteModeFor(html);
+        const ed = editorRef.current;
+        if (mode === 'keep' || !ed) return false;
+        pasteHtml(ed, html, event.clipboardData?.getData('text/plain') ?? '', mode);
         return true;
       },
       handleDrop: (view, event, _slice, moved) => {
@@ -151,6 +181,8 @@ export default function App() {
     },
   });
   editorRef.current = editor;
+  const clip = useClipboardHistory(editor);
+  const [clipPane, setClipPane] = useState(false);
 
   const flash = (msg: string) => {
     setToast(msg);
@@ -236,7 +268,8 @@ export default function App() {
   const newDoc = async (html?: string) => {
     if (!(await confirmDiscard())) return;
     untitled.current += 1;
-    loadContent(html ?? '<p></p>', null, null);
+    // Tài liệu mới dùng thiết lập trang mặc định ("Đặt làm Mặc định" trong Thiết lập trang).
+    loadContent(html ?? '<p></p>', null, null, defaultPage ?? undefined);
   };
 
   const openDoc = async (path?: string) => {
@@ -313,17 +346,39 @@ export default function App() {
     setZoom(Math.floor(((w - 48) / W) * 100) / 100);
   };
 
+  const lm = layoutMargins(page); // lề thực tế (đã cộng gáy sách)
   useEffect(() => {
     layout.enabled = printLayout;
     layout.pageHeight = H;
-    layout.marginTop = page.margins.top * CM;
-    layout.marginBottom = page.margins.bottom * CM;
+    layout.marginTop = lm.top * CM;
+    layout.marginBottom = lm.bottom * CM;
     if (editor) editor.view.dispatch(editor.state.tr.setMeta('layoutChanged', true));
-  }, [editor, layout, printLayout, H, page.margins.top, page.margins.bottom]);
+  }, [editor, layout, printLayout, H, lm.top, lm.bottom]);
+
+  // Căn dọc trang (Giữa / Dưới): khi tài liệu chỉ có một trang, đẩy nội dung xuống bằng khoảng trống phía trên.
+  const [vOffset, setVOffset] = useState(0);
+  useLayoutEffect(() => {
+    const dom = editor?.view.dom as HTMLElement | undefined;
+    if (!dom || !printLayout || pages > 1 || !page.vAlign || page.vAlign === 'top' || page.vAlign === 'justify') {
+      if (vOffset) setVOffset(0);
+      return;
+    }
+    const kids = Array.from(dom.children) as HTMLElement[];
+    if (!kids.length) return;
+    const first = kids[0];
+    const last = kids[kids.length - 1];
+    const content = last.offsetTop + last.offsetHeight - first.offsetTop;
+    const free = Math.max(0, H - (lm.top + lm.bottom) * CM - content);
+    const want = Math.round(page.vAlign === 'center' ? free / 2 : free);
+    if (Math.abs(want - vOffset) > 1) setVOffset(want);
+  });
 
   useEffect(() => {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ page, zoom, showRuler, spellcheck, lang, paraDefaults: globalDefaults }));
-  }, [page, zoom, showRuler, spellcheck, lang, globalDefaults]);
+    localStorage.setItem(
+      PREFS_KEY,
+      JSON.stringify({ page, zoom, showRuler, spellcheck, lang, paraDefaults: globalDefaults, lastMargins, defaultPage }),
+    );
+  }, [page, zoom, showRuler, spellcheck, lang, globalDefaults, lastMargins, defaultPage]);
 
   // Định dạng đoạn mặc định của tài liệu hiện tại.
   useEffect(() => {
@@ -358,9 +413,17 @@ export default function App() {
       el.id = 'page-print-style';
       document.head.appendChild(el);
     }
-    const m = page.margins;
-    el.textContent = `@page { size: ${size.w}cm ${size.h}cm; margin: ${m.top}cm ${m.right}cm ${m.bottom}cm ${m.left}cm; }`;
+    const m = layoutMargins(page);
+    el.textContent =
+      `@page { size: ${size.w}cm ${size.h}cm; margin: ${m.top}cm ${m.right}cm ${m.bottom}cm ${m.left}cm; }` +
+      // Lề đối xứng: trang trái (chẵn) có lề Trong ở bên phải.
+      (page.mirror ? `@page :left { margin-left: ${m.right}cm; margin-right: ${m.left}cm; }` : '');
   }, [page, size.w, size.h]);
+
+  // "Thiết lập Tùy chỉnh Gần nhất": nhớ lề không trùng mẫu nào.
+  useEffect(() => {
+    if (!findPreset(page)) setLastMargins({ m: page.margins, mirror: page.mirror });
+  }, [page]);
 
   // ---------- Sao chép định dạng ----------
   const painterRef = useRef<PainterData | null>(null);
@@ -399,7 +462,7 @@ export default function App() {
       else if (mod && !e.shiftKey && !e.altKey && k === 's') void a.save();
       else if (mod && !e.shiftKey && k === 'o') void a.openDoc();
       else if (mod && !e.shiftKey && k === 'n') void a.newDoc();
-      else if (mod && !e.shiftKey && k === 'p') void a.print();
+      else if (mod && !e.shiftKey && k === 'p') a.openBackstage('print'); // như Word: Ctrl+P mở màn hình In
       else if (mod && !e.shiftKey && k === 'f') a.openFind('find');
       else if (mod && !e.shiftKey && k === 'h') a.openFind('replace');
       else if (mod && !e.shiftKey && k === 'k') a.openModal({ kind: 'link' });
@@ -490,6 +553,9 @@ export default function App() {
     setSpellcheck,
     painter,
     paraDefaults: docDefaults,
+    lastMargins,
+    setDefaultPage,
+    toggleClipboardPane: () => setClipPane((v) => !v),
     setParaDefaults: (d, scope) => {
       setDocDefaults(d);
       if (scope === 'all') setGlobalDefaults(d);
@@ -518,6 +584,7 @@ export default function App() {
     serialize: (fmt: 'docx' | 'html' | 'txt') => serialize(editor, fmt, page, 'test', docDefaults),
     fileToHtml,
     setLang,
+    pasteHtml: (html: string, text: string, mode: 'keep' | 'merge' | 'text') => pasteHtml(editor, html, text, mode),
   };
 
   // Trang hiện tại theo vị trí con trỏ.
@@ -533,7 +600,12 @@ export default function App() {
   }
   const pa = editor.state.selection.$from.parent.attrs;
   const indent = { left: pa.indentLeft || 0, right: pa.indentRight || 0, first: pa.indentFirst || 0 };
-  const m = page.margins;
+  // Thước và vùng soạn thảo dùng lề thực tế (đã cộng gáy sách); kéo trên thước thì trừ gáy ra để lưu lề gốc.
+  const m = lm;
+  const g = page.gutter || 0;
+  const gLeft = page.gutterPos === 'top' ? 0 : g;
+  const gTop = page.gutterPos === 'top' ? g : 0;
+  const r2 = (n: number) => Math.round(n * 100) / 100;
 
   return (
     <I18nProvider value={{ lang, t, setLang }}>
@@ -541,6 +613,17 @@ export default function App() {
       <TitleBar app={app} title={docName} dirty={dirty} onSearch={(term) => setFind({ mode: 'find', term })} />
       <Ribbon app={app} />
       <div className="doc-area">
+        {clipPane && (
+          <ClipboardPane
+            editor={editor}
+            items={clip.items}
+            setItems={clip.setItems}
+            refresh={clip.refresh}
+            source={clip.source}
+            loading={clip.loading}
+            close={() => setClipPane(false)}
+          />
+        )}
         {printLayout && showRuler && (
           <VRuler
             heightCm={size.h}
@@ -551,7 +634,7 @@ export default function App() {
             pages={pages}
             stackRef={stackRef}
             scrollRef={workspaceRef}
-            onMargins={(top, bottom) => setPage({ ...page, margins: { ...m, top, bottom } })}
+            onMargins={(top, bottom) => setPage({ ...page, margins: { ...page.margins, top: r2(Math.max(0, top - gTop)), bottom } })}
           />
         )}
         <div
@@ -566,27 +649,25 @@ export default function App() {
               left={m.left}
               right={m.right}
               indent={indent}
-              onMargins={(left, right) => setPage({ ...page, margins: { ...m, left, right } })}
+              onIndent={(n) => editor.chain().focus().setParagraphFormat({ indentLeft: n.left, indentRight: n.right, indentFirst: n.first }).run()}
+              onOpenParagraph={() => setModal({ kind: 'paragraph' })}
+              onMargins={(left, right) => setPage({ ...page, margins: { ...page.margins, left: r2(Math.max(0, left - gLeft)), right } })}
             />
           )}
           {printLayout ? (
             <div className="page-outer" style={{ width: W * zoom, height: stackH * zoom }}>
               <div ref={stackRef} className="page-stack" style={{ width: W, height: stackH, transform: `scale(${zoom})` }}>
                 {Array.from({ length: pages }, (_, i) => (
-                  <div key={i} className="sheet" style={{ top: i * (H + PAGE_GAP), height: H }}>
-                    <span className="crop tl" style={{ left: m.left * CM, top: m.top * CM }} />
-                    <span className="crop tr" style={{ right: m.right * CM, top: m.top * CM }} />
-                    <span className="crop bl" style={{ left: m.left * CM, bottom: m.bottom * CM }} />
-                    <span className="crop br" style={{ right: m.right * CM, bottom: m.bottom * CM }} />
-                  </div>
+                  <Sheet key={i} index={i} top={i * (H + PAGE_GAP)} W={W} H={H} page={page} />
                 ))}
                 {/* Vùng soạn thảo phủ cả tờ giấy (lề là padding của nó) để bôi đen khi kéo chuột qua lề vẫn đúng dòng. */}
                 <div
                   className="page-content"
                   style={
                     {
-                      '--pm-padding': `${m.top * CM}px ${m.right * CM}px ${m.bottom * CM}px ${m.left * CM}px`,
+                      '--pm-padding': `${m.top * CM + vOffset}px ${m.right * CM}px ${m.bottom * CM}px ${m.left * CM}px`,
                       '--pm-min-height': `${stackH}px`,
+                      '--valign-offset': `${vOffset}px`,
                     } as CSSProperties
                   }
                 >
@@ -622,6 +703,9 @@ export default function App() {
           docPath={docInfo.path}
           docName={docName}
           pages={pages}
+          currentPage={curPage}
+          notify={flash}
+          fail={(msg, detail) => showError(msg, detail)}
         />
       )}
       {modal && <Dialogs modal={modal} close={() => setModal(null)} app={app} pages={pages} />}

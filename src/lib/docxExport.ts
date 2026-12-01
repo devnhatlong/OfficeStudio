@@ -18,11 +18,12 @@ import {
   TableCell,
   TableRow,
   TextRun,
+  VerticalAlignSection,
   WidthType,
 } from 'docx';
 import type { JSONContent } from '@tiptap/react';
 import { DEFAULT_FONT, DEFAULT_SIZE } from '../editor/format';
-import { CM, pageSizeCm, type PageSettings } from './page';
+import { CM, layoutMargins, pageSizeCm, type PageSettings } from './page';
 import type { ParaDefaults } from './paraDefaults';
 
 const TWIP_PER_CM = 566.929;
@@ -422,7 +423,7 @@ export async function exportDocx(doc: JSONContent, page: PageSettings, title: st
   const size = pageSizeCm(page);
   const ctx: Ctx = {
     images: await loadImages(doc),
-    contentWidthPx: (size.w - page.margins.left - page.margins.right) * CM,
+    contentWidthPx: (size.w - layoutMargins(page).left - layoutMargins(page).right) * CM,
     instance: 0,
   };
   const children = blocks(doc.content, ctx);
@@ -430,6 +431,7 @@ export async function exportDocx(doc: JSONContent, page: PageSettings, title: st
   const d = new Document({
     title,
     creator: 'OfficeStudio Writer',
+    evenAndOddHeaderAndFooters: !!page.diffOddEven,
     numbering: { config: numberingConfig() },
     styles: {
       default: {
@@ -465,13 +467,21 @@ export async function exportDocx(doc: JSONContent, page: PageSettings, title: st
               height: twip(paper.h),
               orientation: page.orientation === 'landscape' ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT,
             },
+            // Word tự cộng gáy sách (gutter) vào lề nên ghi lề gốc + gutter riêng.
             margin: {
               top: twip(page.margins.top),
               right: twip(page.margins.right),
               bottom: twip(page.margins.bottom),
               left: twip(page.margins.left),
+              header: twip(page.headerDist ?? 1.27),
+              footer: twip(page.footerDist ?? 1.27),
+              gutter: twip(page.gutter ?? 0),
             },
           },
+          titlePage: !!page.diffFirst,
+          ...(page.vAlign && page.vAlign !== 'top'
+            ? { verticalAlign: { center: VerticalAlignSection.CENTER, bottom: VerticalAlignSection.BOTTOM, justify: VerticalAlignSection.BOTH }[page.vAlign] }
+            : {}),
         },
         children: children.length ? children : [new Paragraph({ children: [] })],
       },
