@@ -1,0 +1,29 @@
+// Cầu nối an toàn giữa giao diện (renderer) và tiến trình chính.
+const { contextBridge, ipcRenderer } = require('electron');
+
+function listen(channel, cb) {
+  const handler = (_e, ...args) => cb(...args);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
+contextBridge.exposeInMainWorld('desktop', {
+  openDialog: () => ipcRenderer.invoke('dialog:open'),
+  openImageDialog: () => ipcRenderer.invoke('dialog:open-image'),
+  saveDialog: (opts) => ipcRenderer.invoke('dialog:save', opts),
+  confirmUnsaved: (name) => ipcRenderer.invoke('dialog:unsaved', name),
+  showError: (message, detail) => ipcRenderer.invoke('dialog:error', message, detail),
+  readFile: (p) => ipcRenderer.invoke('file:read', p),
+  writeFile: (p, data) => ipcRenderer.invoke('file:write', p, data),
+  printToPdf: (p) => ipcRenderer.invoke('file:pdf', p),
+  print: () => ipcRenderer.invoke('file:print'),
+  edit: (cmd) => ipcRenderer.send('edit', cmd),
+  readClipboardText: () => ipcRenderer.invoke('clipboard:text'),
+  showInFolder: (p) => ipcRenderer.invoke('shell:show', p),
+  pendingFile: () => ipcRenderer.invoke('app:pending-file'),
+  setDirty: (d) => ipcRenderer.send('doc:dirty', d),
+  setLanguage: (lang) => ipcRenderer.send('app:language', lang),
+  forceClose: () => ipcRenderer.send('app:force-close'),
+  onCloseRequested: (cb) => listen('app:close-requested', cb),
+  onOpenRequest: (cb) => listen('file:open-request', cb),
+});

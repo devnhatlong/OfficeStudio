@@ -1,0 +1,608 @@
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { EditorContent, useEditor, type Editor, type JSONContent } from '@tiptap/react';
+import { EditorState, TextSelection } from '@tiptap/pm/state';
+import { buildExtensions } from './editor/extensions';
+import type { PageLayout } from './editor/pagination';
+import { applyPainter, capturePainter, type PainterData } from './editor/format';
+import { CM, DEFAULT_PAGE, PAGE_GAP, pageSizeCm, type PageSettings } from './lib/page';
+import { desktop } from './lib/desktop';
+import { I18nProvider, makeT, type Lang } from './i18n';
+import { paraDefaultsCss, type ParaDefaults } from './lib/paraDefaults';
+import { saveFilters, baseName, bytesToDataUrl, extOf, fileToDataUrl, fileToHtml, formatOf, serialize, stripExt } from './lib/files';
+import type { AppApi, BackstageView, ModalState, ViewMode } from './appTypes';
+import { TitleBar } from './components/TitleBar';
+import { Ribbon } from './components/Ribbon';
+import { Ruler } from './components/Ruler';
+import { StatusBar } from './components/StatusBar';
+import { FindPanel } from './components/FindPanel';
+import { Backstage } from './components/Backstage';
+import { Dialogs } from './components/Dialogs';
+
+const PREFS_KEY = 'officestudio.writer.prefs';
+const RECENT_KEY = 'officestudio.writer.recent';
+const DOC_EXT = /^(docx|html?|txt|md)$/;
+
+interface Prefs {
+  page: PageSettings;
+  zoom: number;
+  showRuler: boolean;
+  spellcheck: boolean;
+  lang: Lang;
+  /** Mặc định đoạn văn cho tài liệu mới ("Đặt làm Mặc định" → mọi tài liệu mới). */
+  paraDefaults: ParaDefaults | null;
+}
+function loadPrefs(): Prefs {
+  const d: Prefs = { page: DEFAULT_PAGE, zoom: 1, showRuler: true, spellcheck: true, lang: 'vi', paraDefaults: null };
+  try {
+    return { ...d, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') };
+  } catch {
+    return d;
+  }
+}
+const loadRecent = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+  } catch {
+    return [];
+  }
+};
+
+function pickFile(accept: string) {
+  return new Promise<File | null>((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.onchange = () => resolve(input.files?.[0] ?? null);
+    input.click();
+  });
+}
+
+function download(data: Uint8Array | string, name: string) {
+  const blob = new Blob([data as BlobPart]);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+export default function App() {
+  const prefs = useMemo(loadPrefs, []);
+  const [page, setPage] = useState<PageSettings>(prefs.page);
+  const [zoom, setZoomState] = useState(prefs.zoom);
+  const [showRuler, setShowRuler] = useState(prefs.showRuler);
+  const [spellcheck, setSpellcheck] = useState(prefs.spellcheck);
+  const [showMarks, setShowMarks] = useState(false);
+  const [viewMode, setViewMode] = useState<ViewMode>('print');
+  const [lang, setLang] = useState<Lang>(prefs.lang === 'en' ? 'en' : 'vi');
+  const [globalDefaults, setGlobalDefaults] = useState<ParaDefaults | null>(prefs.paraDefaults ?? null);
+  const [docDefaults, setDocDefaults] = useState<ParaDefaults | null>(prefs.paraDefaults ?? null);
+  const t = useMemo(() => makeT(lang), [lang]);
+  // name = null: tài liệu chưa đặt tên, hiển thị "Tài liệu{n}" / "Document{n}" theo ngôn ngữ.
+  const [docInfo, setDocInfo] = useState<{ path: string | null; name: string | null; n: number }>({ path: null, name: null, n: 1 });
+  const docName = docInfo.name ?? t('common.untitled', { n: docInfo.n });
+  const [dirty, setDirtyState] = useState(false);
+  const [pages, setPages] = useState(1);
+  const [backstage, setBackstage] = useState<BackstageView | null>(null);
+  const [find, setFind] = useState<{ mode: 'find' | 'replace'; term: string } | null>(null);
+  const [modal, setModal] = useState<ModalState | null>(null);
+  const [painter, setPainter] = useState<PainterData | null>(null);
+  const [recent, setRecent] = useState<string[]>(loadRecent);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const untitled = useRef(1);
+  const dirtyRef = useRef(false);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const stackRef = useRef<HTMLDivElement>(null);
+  const layout = useRef<PageLayout>({ enabled: true, pageHeight: 1123, gap: PAGE_GAP, marginTop: 76, marginBottom: 76, onPages: setPages }).current;
+
+  const setDirty = (d: boolean) => {
+    dirtyRef.current = d;
+    setDirtyState(d);
+    desktop?.setDirty(d);
+  };
+
+  const editorRef = useRef<Editor | null>(null);
+  const insertImageFiles = async (files: File[], pos?: number) => {
+    const ed = editorRef.current;
+    if (!ed) return;
+    for (const f of files) {
+      const src = await fileToDataUrl(f);
+      const c = ed.chain().focus();
+      if (pos != null) c.insertContentAt(pos, { type: 'image', attrs: { src } });
+      else c.setImage({ src });
+      c.run();
+    }
+  };
+
+  const editor = useEditor({
+    extensions: useMemo(() => buildExtensions(layout), [layout]),
+    content: '<p></p>',
+    shouldRerenderOnTransaction: true,
+    editorProps: {
+      attributes: { class: 'doc', spellcheck: String(prefs.spellcheck) },
+      handlePaste: (_view, event) => {
+        const files = Array.from(event.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
+        if (!files.length) return false;
+        void insertImageFiles(files);
+        return true;
+      },
+      handleDrop: (view, event, _slice, moved) => {
+        if (moved) return false;
+        const files = Array.from(event.dataTransfer?.files ?? []).filter((f) => f.type.startsWith('image/'));
+        if (!files.length) return false;
+        const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        void insertImageFiles(files, at?.pos);
+        return true;
+      },
+      handleClick: (_view, _pos, event) => {
+        if (!(event.ctrlKey || event.metaKey)) return false;
+        const a = (event.target as HTMLElement).closest('a');
+        if (a?.href) {
+          window.open(a.href, '_blank');
+          return true;
+        }
+        return false;
+      },
+    },
+    onUpdate: () => {
+      if (!dirtyRef.current) setDirty(true);
+    },
+  });
+  editorRef.current = editor;
+
+  const flash = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2200);
+  };
+  const showError = (msg: string, err?: unknown) => {
+    console.error(msg, err);
+    if (desktop) void desktop.showError(msg, err ? String(err) : undefined);
+    else alert(`${msg}\n${err ?? ''}`);
+  };
+
+  // ---------- Nạp / lưu tài liệu ----------
+  const loadContent = (
+    content: string | JSONContent,
+    path: string | null,
+    name: string | null,
+    pageSettings?: PageSettings,
+    paraDefaults?: ParaDefaults | null,
+  ) => {
+    if (!editor) return;
+    if (pageSettings) setPage(pageSettings);
+    // Tệp có lưu mặc định riêng thì dùng của tệp; còn lại dùng mặc định cho tài liệu mới.
+    setDocDefaults(paraDefaults !== undefined ? paraDefaults : globalDefaults);
+    editor.commands.clearSearch();
+    editor.commands.setContent(content, { emitUpdate: false });
+    // Tài liệu mới: xoá lịch sử hoàn tác.
+    const s = editor.state;
+    editor.view.updateState(EditorState.create({ doc: s.doc, plugins: s.plugins, selection: TextSelection.atStart(s.doc) }));
+    setDocInfo({ path, name, n: untitled.current });
+    setDirty(false);
+    setFind(null);
+    workspaceRef.current?.scrollTo({ top: 0 });
+    editor.commands.focus('start');
+  };
+
+  const addRecent = (p: string) => {
+    setRecent((r) => {
+      const next = [p, ...r.filter((x) => x !== p)].slice(0, 12);
+      localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const writeTo = async (path: string): Promise<boolean> => {
+    if (!editor || !desktop) return false;
+    try {
+      const data = await serialize(editor, formatOf(path), page, stripExt(baseName(path)), docDefaults);
+      await desktop.writeFile(path, data);
+      setDocInfo((d) => ({ ...d, path, name: baseName(path) }));
+      setDirty(false);
+      addRecent(path);
+      flash(t('msg.saved', { name: baseName(path) }));
+      return true;
+    } catch (e) {
+      showError(t('msg.saveFail'), e);
+      return false;
+    }
+  };
+
+  const saveAs = async (): Promise<boolean> => {
+    if (!editor) return false;
+    const defName = `${stripExt(docName)}.${docInfo.path ? formatOf(docInfo.path) : 'docx'}`;
+    if (!desktop) {
+      download(await serialize(editor, 'docx', page, stripExt(docName), docDefaults), `${stripExt(docName)}.docx`);
+      setDirty(false);
+      return true;
+    }
+    const path = await desktop.saveDialog({ defaultPath: docInfo.path ?? defName, filters: saveFilters(t) });
+    return path ? writeTo(path) : false;
+  };
+
+  const save = async (): Promise<boolean> => (docInfo.path && extOf(docInfo.path) !== 'md' ? writeTo(docInfo.path) : saveAs());
+
+  const confirmDiscard = async (): Promise<boolean> => {
+    if (!dirtyRef.current) return true;
+    if (!desktop) return window.confirm(t('msg.discard'));
+    const r = await desktop.confirmUnsaved(docName);
+    if (r === 'cancel') return false;
+    if (r === 'save') return save();
+    return true;
+  };
+
+  const newDoc = async (html?: string) => {
+    if (!(await confirmDiscard())) return;
+    untitled.current += 1;
+    loadContent(html ?? '<p></p>', null, null);
+  };
+
+  const openDoc = async (path?: string) => {
+    if (!(await confirmDiscard())) return;
+    try {
+      if (!desktop) {
+        const f = await pickFile('.docx,.html,.htm,.txt,.md');
+        if (!f) return;
+        const d = await fileToHtml(f.name, new Uint8Array(await f.arrayBuffer()));
+        loadContent(d.content, null, f.name, d.page, d.paraDefaults);
+        return;
+      }
+      const p = path ?? (await desktop.openDialog());
+      if (!p) return;
+      const { content, page: pg, paraDefaults, warnings } = await fileToHtml(p, await desktop.readFile(p));
+      loadContent(content, p, baseName(p), pg, paraDefaults);
+      addRecent(p);
+      if (warnings.length) flash(t('msg.openWarn'));
+    } catch (e) {
+      if (path) {
+        setRecent((r) => {
+          const next = r.filter((x) => x !== path);
+          localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+          return next;
+        });
+      }
+      showError(t('msg.openFail'), e);
+    }
+  };
+
+  const exportPdf = async () => {
+    if (!desktop) return window.print();
+    const path = await desktop.saveDialog({ title: t('msg.pdfTitle'), defaultPath: `${stripExt(docName)}.pdf`, filters: [{ name: t('filter.pdf'), extensions: ['pdf'] }] });
+    if (!path) return;
+    try {
+      await desktop.printToPdf(path);
+      flash(t('msg.exported', { name: baseName(path) }));
+    } catch (e) {
+      showError(t('msg.pdfFail'), e);
+    }
+  };
+
+  const print = async () => {
+    if (desktop) await desktop.print();
+    else window.print();
+  };
+
+  const insertImage = async () => {
+    if (!editor) return;
+    try {
+      if (!desktop) {
+        const f = await pickFile('image/*');
+        if (f) await insertImageFiles([f]);
+        return;
+      }
+      const p = await desktop.openImageDialog();
+      if (!p) return;
+      editor.chain().focus().setImage({ src: bytesToDataUrl(await desktop.readFile(p), p) }).run();
+    } catch (e) {
+      showError(t('msg.imageFail'), e);
+    }
+  };
+
+  // ---------- Bố cục trang ----------
+  const size = pageSizeCm(page);
+  const W = size.w * CM;
+  const H = size.h * CM;
+  const printLayout = viewMode === 'print';
+  const stackH = pages * H + (pages - 1) * PAGE_GAP;
+
+  const setZoom = (z: number) => setZoomState(Math.min(5, Math.max(0.1, z)));
+  const fitWidth = () => {
+    const w = workspaceRef.current?.clientWidth ?? 1000;
+    setZoom(Math.floor(((w - 48) / W) * 100) / 100);
+  };
+
+  useEffect(() => {
+    layout.enabled = printLayout;
+    layout.pageHeight = H;
+    layout.marginTop = page.margins.top * CM;
+    layout.marginBottom = page.margins.bottom * CM;
+    if (editor) editor.view.dispatch(editor.state.tr.setMeta('layoutChanged', true));
+  }, [editor, layout, printLayout, H, page.margins.top, page.margins.bottom]);
+
+  useEffect(() => {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ page, zoom, showRuler, spellcheck, lang, paraDefaults: globalDefaults }));
+  }, [page, zoom, showRuler, spellcheck, lang, globalDefaults]);
+
+  // Định dạng đoạn mặc định của tài liệu hiện tại.
+  useEffect(() => {
+    let el = document.getElementById('para-defaults-style');
+    if (!el) {
+      el = document.createElement('style');
+      el.id = 'para-defaults-style';
+      document.head.appendChild(el);
+    }
+    el.textContent = paraDefaultsCss(docDefaults, '.ProseMirror');
+    if (editor) editor.view.dispatch(editor.state.tr.setMeta('layoutChanged', true));
+  }, [docDefaults, editor]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    desktop?.setLanguage?.(lang); // preload cũ (phiên dev chưa khởi động lại) không có hàm này
+  }, [lang]);
+
+  useEffect(() => {
+    editor?.view.dom.setAttribute('spellcheck', String(spellcheck));
+  }, [editor, spellcheck]);
+
+  useEffect(() => {
+    document.title = `${docName}${dirty ? ' •' : ''} - OfficeStudio Writer`;
+  }, [docName, dirty]);
+
+  // Khổ giấy & lề khi in / xuất PDF.
+  useEffect(() => {
+    let el = document.getElementById('page-print-style');
+    if (!el) {
+      el = document.createElement('style');
+      el.id = 'page-print-style';
+      document.head.appendChild(el);
+    }
+    const m = page.margins;
+    el.textContent = `@page { size: ${size.w}cm ${size.h}cm; margin: ${m.top}cm ${m.right}cm ${m.bottom}cm ${m.left}cm; }`;
+  }, [page, size.w, size.h]);
+
+  // ---------- Sao chép định dạng ----------
+  const painterRef = useRef<PainterData | null>(null);
+  painterRef.current = painter;
+  useEffect(() => {
+    if (!editor) return;
+    const up = () => {
+      const p = painterRef.current;
+      if (!p) return;
+      setTimeout(() => {
+        if (editor.state.selection.empty) return;
+        applyPainter(editor, p);
+        setPainter(null);
+      });
+    };
+    const dom = editor.view.dom;
+    dom.addEventListener('mouseup', up);
+    return () => dom.removeEventListener('mouseup', up);
+  }, [editor]);
+
+  // ---------- Phím tắt & sự kiện hệ thống ----------
+  const api = useRef<AppApi | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const a = api.current;
+      if (!a) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const k = e.key.toLowerCase();
+      let handled = true;
+      if (e.key === 'Escape' && backstageRef.current) setBackstage(null);
+      else if (e.key === 'Escape' && painterRef.current) setPainter(null);
+      else if (e.key === 'F12') void a.saveAs();
+      else if (mod && e.shiftKey && k === 's') void a.saveAs();
+      else if (mod && e.shiftKey && k === 'v') desktop?.edit('pasteAndMatchStyle');
+      else if (mod && !e.shiftKey && !e.altKey && k === 's') void a.save();
+      else if (mod && !e.shiftKey && k === 'o') void a.openDoc();
+      else if (mod && !e.shiftKey && k === 'n') void a.newDoc();
+      else if (mod && !e.shiftKey && k === 'p') void a.print();
+      else if (mod && !e.shiftKey && k === 'f') a.openFind('find');
+      else if (mod && !e.shiftKey && k === 'h') a.openFind('replace');
+      else if (mod && !e.shiftKey && k === 'k') a.openModal({ kind: 'link' });
+      else if (mod && k === '0') a.setZoom(1);
+      else handled = false;
+      if (handled) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  const backstageRef = useRef(backstage);
+  backstageRef.current = backstage;
+
+  useEffect(() => {
+    const ws = workspaceRef.current;
+    if (!ws) return;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      setZoomState((z) => Math.min(5, Math.max(0.1, Math.round((z - Math.sign(e.deltaY) * 0.1) * 10) / 10)));
+    };
+    ws.addEventListener('wheel', wheel, { passive: false });
+    return () => ws.removeEventListener('wheel', wheel);
+  }, []);
+
+  useEffect(() => {
+    if (!desktop) return;
+    const offClose = desktop.onCloseRequested(async () => {
+      const a = api.current;
+      if (!a) return;
+      if (await confirmRef.current()) desktop!.forceClose();
+    });
+    const offOpen = desktop.onOpenRequest((p) => void api.current?.openDoc(p));
+    void desktop.pendingFile().then((p) => {
+      if (p) void api.current?.openDoc(p);
+    });
+    return () => {
+      offClose();
+      offOpen();
+    };
+  }, []);
+  const confirmRef = useRef(confirmDiscard);
+  confirmRef.current = confirmDiscard;
+
+  // Kéo thả tệp tài liệu vào cửa sổ để mở.
+  useEffect(() => {
+    const over = (e: DragEvent) => e.preventDefault();
+    const drop = async (e: DragEvent) => {
+      const f = e.dataTransfer?.files?.[0];
+      if (!f || !DOC_EXT.test(extOf(f.name))) return;
+      e.preventDefault();
+      const a = api.current;
+      if (!a) return;
+      if (!(await confirmRef.current())) return;
+      const d = await fileToHtml(f.name, new Uint8Array(await f.arrayBuffer()));
+      loadRef.current(d.content, null, f.name, d.page, d.paraDefaults);
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('drop', drop);
+    };
+  }, []);
+  const loadRef = useRef(loadContent);
+  loadRef.current = loadContent;
+
+  if (!editor) return null;
+
+  const app: AppApi = {
+    editor,
+    page,
+    setPage,
+    zoom,
+    setZoom,
+    fitWidth,
+    showRuler,
+    setShowRuler,
+    showMarks,
+    setShowMarks,
+    viewMode,
+    setViewMode,
+    spellcheck,
+    setSpellcheck,
+    painter,
+    paraDefaults: docDefaults,
+    setParaDefaults: (d, scope) => {
+      setDocDefaults(d);
+      if (scope === 'all') setGlobalDefaults(d);
+      setDirty(true);
+    },
+    togglePainter: () => setPainter((p) => (p ? null : capturePainter(editor))),
+    openFind: (mode) => {
+      const { from, to, empty } = editor.state.selection;
+      const sel = empty ? '' : editor.state.doc.textBetween(from, to, ' ').slice(0, 200);
+      setFind((f) => ({ mode, term: sel || f?.term || '' }));
+    },
+    openModal: setModal,
+    openBackstage: (v = 'home') => setBackstage(v),
+    newDoc,
+    openDoc,
+    save,
+    saveAs,
+    exportPdf,
+    print,
+    insertImage,
+  };
+  api.current = app;
+  // Móc kiểm thử tự động (electron/main.cjs: OS_EVAL_FILE).
+  (window as unknown as { __writer: unknown }).__writer = {
+    app,
+    serialize: (fmt: 'docx' | 'html' | 'txt') => serialize(editor, fmt, page, 'test', docDefaults),
+    fileToHtml,
+    setLang,
+  };
+
+  // Trang hiện tại theo vị trí con trỏ.
+  let curPage = 1;
+  if (printLayout && stackRef.current) {
+    try {
+      const c = editor.view.coordsAtPos(editor.state.selection.head);
+      const top = stackRef.current.getBoundingClientRect().top;
+      curPage = Math.min(pages, Math.max(1, Math.floor((c.top - top) / zoom / (H + PAGE_GAP)) + 1));
+    } catch {
+      /* chưa vẽ xong */
+    }
+  }
+  const pa = editor.state.selection.$from.parent.attrs;
+  const indent = { left: pa.indentLeft || 0, right: pa.indentRight || 0, first: pa.indentFirst || 0 };
+  const m = page.margins;
+
+  return (
+    <I18nProvider value={{ lang, t, setLang }}>
+    <div className={`app ${painter ? 'painting' : ''}`}>
+      <TitleBar app={app} title={docName} dirty={dirty} onSearch={(term) => setFind({ mode: 'find', term })} />
+      <Ribbon app={app} />
+      <div className="doc-area">
+        <div
+          ref={workspaceRef}
+          className={`workspace ${showMarks ? 'show-marks' : ''} ${printLayout ? 'print-layout' : 'web-layout'}`}
+          style={{ '--page-break-label': JSON.stringify(t('pageBreak')) } as CSSProperties}
+        >
+          {printLayout && showRuler && (
+            <Ruler
+              widthCm={size.w}
+              zoom={zoom}
+              left={m.left}
+              right={m.right}
+              indent={indent}
+              onMargins={(left, right) => setPage({ ...page, margins: { ...m, left, right } })}
+            />
+          )}
+          {printLayout ? (
+            <div className="page-outer" style={{ width: W * zoom, height: stackH * zoom }}>
+              <div ref={stackRef} className="page-stack" style={{ width: W, height: stackH, transform: `scale(${zoom})` }}>
+                {Array.from({ length: pages }, (_, i) => (
+                  <div key={i} className="sheet" style={{ top: i * (H + PAGE_GAP), height: H }}>
+                    <span className="crop tl" style={{ left: m.left * CM, top: m.top * CM }} />
+                    <span className="crop tr" style={{ right: m.right * CM, top: m.top * CM }} />
+                    <span className="crop bl" style={{ left: m.left * CM, bottom: m.bottom * CM }} />
+                    <span className="crop br" style={{ right: m.right * CM, bottom: m.bottom * CM }} />
+                  </div>
+                ))}
+                <div className="page-content" style={{ padding: `${m.top * CM}px ${m.right * CM}px 0 ${m.left * CM}px` }}>
+                  <EditorContent editor={editor} />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="web-page" style={{ zoom }}>
+              <EditorContent editor={editor} />
+            </div>
+          )}
+        </div>
+        {find && (
+          <FindPanel
+            editor={editor}
+            mode={find.mode}
+            initial={find.term}
+            onMode={(mode) => setFind((f) => (f ? { ...f, mode } : f))}
+            onClose={() => setFind(null)}
+          />
+        )}
+        {toast && <div className="toast">{toast}</div>}
+      </div>
+      <StatusBar app={app} page={curPage} pages={printLayout ? pages : 1} />
+      {backstage && (
+        <Backstage
+          app={app}
+          view={backstage}
+          setView={setBackstage}
+          close={() => setBackstage(null)}
+          recent={recent}
+          docPath={docInfo.path}
+          docName={docName}
+          pages={pages}
+        />
+      )}
+      {modal && <Dialogs modal={modal} close={() => setModal(null)} app={app} pages={pages} />}
+    </div>
+    </I18nProvider>
+  );
+}

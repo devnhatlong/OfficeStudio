@@ -1,0 +1,72 @@
+/* Kiểu hiển thị nội dung tài liệu: dùng cho trình soạn thảo và khi xuất HTML. */
+.doc {
+  font-family: 'Times New Roman', Times, serif;
+  font-size: 13pt;
+  line-height: 1.15;
+  color: #000;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  tab-size: 8;
+}
+.doc p { margin: 0 0 8pt; }
+.doc p[data-style='no-spacing'] { margin: 0; line-height: 1; }
+.doc p[data-style='title'] {
+  font-family: 'Calibri Light', 'Segoe UI Light', sans-serif;
+  font-size: 28pt;
+  line-height: 1;
+  letter-spacing: -0.5px;
+  margin-bottom: 4pt;
+}
+.doc p[data-style='subtitle'] { color: #5a5a5a; letter-spacing: 0.75pt; }
+.doc p[data-style='quote'] {
+  font-style: italic;
+  color: #404040;
+  text-align: center;
+  margin: 10pt 1.52cm 8pt;
+}
+.doc h1, .doc h2, .doc h3 { font-weight: 700; line-height: 1.15; }
+.doc h1 { font-size: 18pt; color: #1d4f91; margin: 18pt 0 6pt; }
+.doc h2 { font-size: 15pt; color: #1d4f91; margin: 12pt 0 4pt; }
+.doc h3 { font-size: 13pt; color: #173e72; margin: 10pt 0 3pt; }
+.doc ul, .doc ol { margin: 0 0 8pt; padding-left: 1.27cm; }
+.doc li > p { margin-bottom: 2pt; }
+.doc li > ul, .doc li > ol { margin-bottom: 0; }
+.doc ul ul { list-style-type: circle; }
+.doc ul ul ul { list-style-type: square; }
+.doc ol ol { list-style-type: lower-alpha; }
+.doc ol ol ol { list-style-type: lower-roman; }
+.doc blockquote { margin: 0 0 8pt 0.5cm; padding-left: 0.4cm; border-left: 3px solid #bfbfbf; color: #333; }
+.doc a { color: #0563c1; text-decoration: underline; }
+.doc mark { padding: 0; color: inherit; }
+.doc code { font-family: Consolas, monospace; background: #f2f2f2; padding: 0 2px; font-size: 0.92em; }
+.doc pre { font-family: Consolas, monospace; font-size: 10pt; background: #f4f4f4; padding: 8px 10px; margin: 0 0 8pt; white-space: pre-wrap; }
+.doc pre code { background: none; padding: 0; }
+.doc hr { border: none; border-top: 1px solid #000; margin: 6pt 0 10pt; }
+.doc img { max-width: 100%; height: auto; display: block; margin: 0 auto 8pt; }
+.doc img[data-align='left'] { margin-left: 0; margin-right: auto; }
+.doc img[data-align='right'] { margin-left: auto; margin-right: 0; }
+.doc table { border-collapse: collapse; width: 100%; margin: 0 0 8pt; table-layout: fixed; }
+.doc td, .doc th {
+  border: 1px solid #000;
+  padding: 2pt 0.19cm;
+  vertical-align: top;
+  min-width: 1em;
+  position: relative;
+}
+.doc th { font-weight: 700; background: #f2f2f2; text-align: left; }
+.doc td > p, .doc th > p { margin: 0; }
+.doc [data-border='bottom'] { border-bottom: 1px solid #000; padding-bottom: 1pt; }
+.doc [data-border='top'] { border-top: 1px solid #000; padding-top: 1pt; }
+.doc [data-border='topbottom'] { border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 1pt 0; }
+.doc [data-border='box'] { border: 1px solid #000; padding: 1pt 4pt; }
+.doc .page-break { break-after: page; page-break-after: always; height: 0; }
+
+/* Tùy chọn đoạn văn (hộp thoại Đoạn văn) */
+.doc p, .doc h1, .doc h2, .doc h3 { widows: 2; orphans: 2; }
+.doc [data-widow-control='false'] { widows: 1; orphans: 1; }
+.doc [data-keep-next='true'] { break-after: avoid; }
+.doc [data-keep-lines='true'] { break-inside: avoid; }
+.doc [data-page-break-before='true'] { break-before: page; }
+/* "Không thêm khoảng trắng giữa các đoạn văn có cùng kiểu" */
+.doc [data-contextual='true'] + [data-contextual='true'] { margin-top: 0 !important; }
+.doc [data-contextual='true']:has(+ [data-contextual='true']) { margin-bottom: 0 !important; }
