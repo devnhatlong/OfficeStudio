@@ -149,6 +149,9 @@ function createWindow() {
 function setupTestHooks() {
   const shot = process.env.OS_SHOT;
   if (!shot) return;
+  // Cửa sổ bị che thì Chromium ngừng vẽ và ảnh chụp là khung hình cũ: giữ cửa sổ kiểm thử luôn trên cùng.
+  win.setAlwaysOnTop(true);
+  win.webContents.setBackgroundThrottling(false);
   win.webContents.on('console-message', (e) => {
     console.log('[renderer]', e.message);
   });
@@ -159,6 +162,18 @@ function setupTestHooks() {
           const code = 'window.__evalRan = true;\n' + (await fs.readFile(process.env.OS_EVAL_FILE, 'utf8'));
           const out = await win.webContents.executeJavaScript(code);
           if (out !== undefined) console.log('[eval]', typeof out === 'string' ? out : JSON.stringify(out));
+        }
+        // OS_INPUT_FILE: chuỗi sự kiện chuột thật [{type,x,y,wait}], OS_EVAL2_FILE: script chạy sau đó.
+        if (process.env.OS_INPUT_FILE) {
+          const events = JSON.parse((await fs.readFile(process.env.OS_INPUT_FILE, 'utf8')).replace(/^﻿/, ''));
+          for (const ev of events) {
+            win.webContents.sendInputEvent({ button: 'left', clickCount: 1, ...ev });
+            await new Promise((r) => setTimeout(r, ev.wait ?? 30));
+          }
+        }
+        if (process.env.OS_EVAL2_FILE) {
+          const out = await win.webContents.executeJavaScript(await fs.readFile(process.env.OS_EVAL2_FILE, 'utf8'));
+          console.log('[eval2]', JSON.stringify(out));
         }
         await new Promise((r) => setTimeout(r, 1200));
         const probe = await win.webContents.executeJavaScript('({ marker: !!window.__evalRan, uptime: Math.round(performance.now()) })');

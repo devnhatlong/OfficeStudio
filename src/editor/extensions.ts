@@ -11,6 +11,7 @@ import { TableKit, TableCell, TableHeader } from '@tiptap/extension-table';
 import { Image } from '@tiptap/extension-image';
 import { CharacterCount } from '@tiptap/extensions';
 import { Search } from './search';
+import { DragSelect } from './dragSelect';
 import { Pagination, type PageLayout } from './pagination';
 import { growFont } from './format';
 
@@ -332,6 +333,7 @@ export function buildExtensions(layout: PageLayout) {
     ParagraphFormat,
     PageBreak,
     Search,
+    DragSelect,
     Pagination.configure({ layout }),
   ];
 }

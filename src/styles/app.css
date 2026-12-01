@@ -129,7 +129,9 @@ input, select { font: inherit; color: inherit; }
 .btn:hover:not(:disabled) { background: var(--accent-hover); border-color: #cfe3df; }
 .btn.active { background: var(--accent-soft); border-color: #a9d2c9; }
 .btn:disabled { opacity: 0.4; cursor: default; }
-.menu-btn { gap: 2px; }
+/* Nút có mũi tên ▾: biểu tượng ▾ đã có ~2.5px trống bên trong, biểu tượng chính ~1.3px,
+   nên đệm 5px trái / 4px phải để khoảng cách nhìn thấy ở hai mép bằng nhau. */
+.btn.menu-btn { gap: 2px; padding: 0 4px 0 5px; }
 
 .big-btn {
   min-width: 52px;
@@ -160,8 +162,8 @@ input, select { font: inherit; color: inherit; }
 .split:hover { border-color: #cfe3df; }
 .split.active, .split.open { background: var(--accent-soft); border-color: #a9d2c9; }
 .split-main, .split-arrow { border: 0; background: transparent; cursor: pointer; display: grid; place-items: center; }
-.split-main { width: 26px; border-radius: 4px 0 0 4px; }
-.split-arrow { width: 14px; border-radius: 0 4px 4px 0; }
+.split-main { padding: 0 1px 0 5px; border-radius: 4px 0 0 4px; }
+.split-arrow { padding: 0 4px 0 1px; border-radius: 0 4px 4px 0; }
 .split-main:hover, .split-arrow:hover { background: var(--accent-hover); }
 .color-icon { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; }
 .color-bar { width: 16px; height: 3px; border-radius: 1px; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.25); }
@@ -272,6 +274,17 @@ input, select { font: inherit; color: inherit; }
 .r-first { position: absolute; top: -1px; margin-left: -5px; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid #6a706c; pointer-events: none; }
 .r-indent { position: absolute; bottom: -1px; margin-left: -5px; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 7px solid #6a706c; pointer-events: none; }
 
+/* Thước dọc: cột bên trái vùng làm việc, bắt đầu dưới thước ngang */
+.vruler-col { flex: none; width: 22px; position: relative; background: var(--workspace); }
+.vruler-clip { position: absolute; inset: 32px 0 0 0; overflow: hidden; }
+.vruler { position: absolute; left: 3px; width: 16px; background: #fff; border: 1px solid #cfd2ce; border-radius: 2px; user-select: none; }
+.vruler-margin { position: absolute; left: 0; right: 0; background: #d9dcd8; }
+.vr-tick { position: absolute; left: 6px; height: 1px; width: 3px; background: #7b807c; }
+.vr-tick.h { left: 4px; width: 7px; }
+.vr-num { position: absolute; left: 0; right: 0; transform: translateY(-50%); text-align: center; font-size: 9px; color: #4b504c; line-height: 1; }
+.vr-handle { position: absolute; left: -1px; right: -1px; height: 7px; margin-top: -3px; cursor: ns-resize; }
+.vr-handle:hover { background: rgba(15, 110, 99, 0.25); }
+
 .page-outer { margin: 16px auto 0; position: relative; }
 .ruler-wrap + .page-outer { margin-top: 10px; }
 .page-stack { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
@@ -282,6 +295,7 @@ input, select { font: inherit; color: inherit; }
 .crop.bl { transform: translate(-100%, 100%); border-right-width: 1px; border-top-width: 1px; }
 .crop.br { transform: translate(100%, 100%); border-left-width: 1px; border-top-width: 1px; }
 .page-content { position: relative; }
+.page-content .ProseMirror { padding: var(--pm-padding); min-height: var(--pm-min-height); box-sizing: border-box; }
 .web-page { max-width: 1100px; margin: 0 auto; padding: 24px 48px; }
 
 .ProseMirror { outline: none; position: relative; min-height: 60px; caret-color: #000; }
@@ -445,11 +459,12 @@ legend { color: var(--muted); padding: 0 4px; }
 /* ---------- In / xuất PDF: chỉ in nội dung tài liệu ---------- */
 @media print {
   html, body, #root, .app { height: auto !important; overflow: visible !important; background: #fff !important; }
-  .titlebar, .ribbon, .statusbar, .ruler-wrap, .find-panel, .toast, .backstage, .modal-backdrop, .sheet, .popup { display: none !important; }
+  .titlebar, .ribbon, .statusbar, .ruler-wrap, .vruler-col, .find-panel, .toast, .backstage, .modal-backdrop, .sheet, .popup { display: none !important; }
   .doc-area, .workspace { display: block !important; overflow: visible !important; background: #fff !important; padding: 0 !important; }
   .page-outer { width: auto !important; height: auto !important; margin: 0 !important; }
   .page-stack { position: static !important; transform: none !important; width: auto !important; height: auto !important; }
   .page-content { padding: 0 !important; }
+  .page-content .ProseMirror { padding: 0 !important; min-height: 0 !important; }
   .web-page { zoom: 1 !important; padding: 0 !important; max-width: none !important; }
   .ProseMirror .page-spacer { display: none !important; }
   .ProseMirror .search-match { background: none !important; }

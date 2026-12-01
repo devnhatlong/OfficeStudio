@@ -13,6 +13,7 @@ import type { AppApi, BackstageView, ModalState, ViewMode } from './appTypes';
 import { TitleBar } from './components/TitleBar';
 import { Ribbon } from './components/Ribbon';
 import { Ruler } from './components/Ruler';
+import { VRuler } from './components/VRuler';
 import { StatusBar } from './components/StatusBar';
 import { FindPanel } from './components/FindPanel';
 import { Backstage } from './components/Backstage';
@@ -540,6 +541,19 @@ export default function App() {
       <TitleBar app={app} title={docName} dirty={dirty} onSearch={(term) => setFind({ mode: 'find', term })} />
       <Ribbon app={app} />
       <div className="doc-area">
+        {printLayout && showRuler && (
+          <VRuler
+            heightCm={size.h}
+            zoom={zoom}
+            top={m.top}
+            bottom={m.bottom}
+            page={curPage}
+            pages={pages}
+            stackRef={stackRef}
+            scrollRef={workspaceRef}
+            onMargins={(top, bottom) => setPage({ ...page, margins: { ...m, top, bottom } })}
+          />
+        )}
         <div
           ref={workspaceRef}
           className={`workspace ${showMarks ? 'show-marks' : ''} ${printLayout ? 'print-layout' : 'web-layout'}`}
@@ -566,7 +580,16 @@ export default function App() {
                     <span className="crop br" style={{ right: m.right * CM, bottom: m.bottom * CM }} />
                   </div>
                 ))}
-                <div className="page-content" style={{ padding: `${m.top * CM}px ${m.right * CM}px 0 ${m.left * CM}px` }}>
+                {/* Vùng soạn thảo phủ cả tờ giấy (lề là padding của nó) để bôi đen khi kéo chuột qua lề vẫn đúng dòng. */}
+                <div
+                  className="page-content"
+                  style={
+                    {
+                      '--pm-padding': `${m.top * CM}px ${m.right * CM}px ${m.bottom * CM}px ${m.left * CM}px`,
+                      '--pm-min-height': `${stackH}px`,
+                    } as CSSProperties
+                  }
+                >
                   <EditorContent editor={editor} />
                 </div>
               </div>

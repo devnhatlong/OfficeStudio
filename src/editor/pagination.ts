@@ -77,7 +77,8 @@ function measure(view: EditorView, L: PageLayout) {
 
   const spacers: Spacer[] = [];
   let page = 0;
-  let y = mT + (blocks.length ? natural.get(blocks[0].dom)! : 0);
+  // Lề trên là padding của vùng soạn thảo nên offsetTop đã là toạ độ tính từ mép trên tờ giấy.
+  let y = blocks.length ? natural.get(blocks[0].dom)! : mT;
   const starts: number[] = []; // vị trí bắt đầu (sau khi chia trang) của từng khối
   const heights: number[] = []; // khoảng cách tự nhiên tới khối kế tiếp
   const pageOf: number[] = [];
