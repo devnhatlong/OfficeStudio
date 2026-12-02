@@ -60,6 +60,8 @@ export interface DesktopApi {
   forceClose(): void;
   onCloseRequested(cb: () => void): () => void;
   onOpenRequest(cb: (path: string) => void): () => void;
+  setFullScreen?(on: boolean): void;
+  onLeftFullScreen?(cb: () => void): () => void;
 }
 
 declare global {

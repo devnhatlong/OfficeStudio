@@ -106,6 +106,7 @@ function createWindow() {
     }
   });
   win.on('closed', () => { win = null; });
+  win.on('leave-full-screen', () => win && win.webContents.send('window:left-fullscreen'));
 
   // Liên kết luôn mở bằng trình duyệt mặc định, không bao giờ trong cửa sổ ứng dụng.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -400,6 +401,8 @@ ipcMain.handle('app:pending-file', () => {
   return f;
 });
 ipcMain.on('doc:dirty', (_e, d) => { dirty = !!d; });
+// "Chế độ toàn màn hình" của menu Hiển thị Ribbon.
+ipcMain.on('window:fullscreen', (_e, on) => { if (win) win.setFullScreen(!!on); });
 ipcMain.on('app:language', (_e, l) => { if (STRINGS[l]) lang = l; });
 ipcMain.on('app:force-close', () => {
   forceClose = true;

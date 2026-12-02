@@ -1,8 +1,8 @@
 // Thanh Ribbon: các tab chức năng giống trình soạn thảo văn bản quen thuộc.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Editor } from '@tiptap/react';
 import {
-  ArrowDownAZ, Baseline, Bold, BookOpen, CalendarDays, CaseSensitive, ChevronDown, ChevronUp, ClipboardPaste, Code,
+  ArrowDownAZ, Baseline, Bold, BookOpen, CalendarDays, CaseSensitive, Check, ChevronDown, ClipboardPaste, Code,
   Columns3, Copy, FileText, Globe, Hash, Highlighter, Image, Info, Italic, Languages, Link, List, ListIndentDecrease,
   ListIndentIncrease, ListOrdered, Minus, Monitor, MousePointer2, Omega, PaintBucket, Paintbrush, Pilcrow, Quote,
   RectangleHorizontal, RectangleVertical, RemoveFormatting, Replace, Rows3, Ruler, Scissors, ScissorsLineDashed, Search,
@@ -11,7 +11,7 @@ import {
   BetweenHorizontalStart, BetweenHorizontalEnd, BetweenVerticalStart, BetweenVerticalEnd, AArrowUp, AArrowDown,
   Maximize2, Expand,
 } from 'lucide-react';
-import type { AppApi } from '../appTypes';
+import type { AppApi, RibbonMode } from '../appTypes';
 import {
   BigBtn, Btn, Col, ColorPalette, Combo, Dropdown, Group, MenuBtn, MenuItem, MenuSep, MenuTitle, Row, Sep, SpinField, SplitBtn,
 } from './ui';
@@ -35,11 +35,68 @@ type Tab = 'home' | 'insert' | 'layout' | 'review' | 'view' | 'table' | 'picture
 const I = 16; // cỡ biểu tượng nhỏ
 const B = 26; // cỡ biểu tượng lớn
 
+/** Menu "Hiển thị Ribbon" (mũi tên ở góc phải Ribbon), giống Word. */
+function RibbonDisplayMenu({ app, close }: { app: AppApi; close: () => void }) {
+  const t = useT();
+  const pick = (m: RibbonMode) => {
+    app.setRibbonMode(m);
+    close();
+  };
+  return (
+    <div className="rd-menu">
+      <div className="rd-title">{t('rd.title')}</div>
+      <MenuItem icon={app.ribbonMode === 'full' ? <Check size={14} /> : null} label={t('rd.full')} onClick={() => pick('full')} />
+      <MenuItem icon={app.ribbonMode === 'tabs' ? <Check size={14} /> : null} label={t('rd.tabs')} hint="Ctrl+F1" onClick={() => pick('tabs')} />
+      <MenuItem icon={app.ribbonMode === 'always' ? <Check size={14} /> : null} label={t('rd.always')} onClick={() => pick('always')} />
+      <MenuSep />
+      <MenuItem
+        label={app.showQAT ? t('rd.hideQat') : t('rd.showQat')}
+        onClick={() => {
+          app.setShowQAT(!app.showQAT);
+          close();
+        }}
+      />
+    </div>
+  );
+}
+
+const RibbonDisplayButton = ({ app }: { app: AppApi }) => {
+  const t = useT();
+  return (
+    <Dropdown
+      className="rd-popup"
+      trigger={(toggle, open) => (
+        <button type="button" className={`collapse-btn ${open ? 'open' : ''}`} title={t('rd.title')} onMouseDown={(e) => e.preventDefault()} onClick={toggle}>
+          <ChevronDown size={14} />
+        </button>
+      )}
+    >
+      {(close) => <RibbonDisplayMenu app={app} close={close} />}
+    </Dropdown>
+  );
+};
+
 export function Ribbon({ app }: { app: AppApi }) {
   const { editor } = app;
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const [tab, setTab] = useState<Tab>('home');
-  const [collapsed, setCollapsed] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const mode = app.ribbonMode;
+  const peek = app.ribbonPeek;
+  const showPanel = mode === 'always' || peek;
+
+  // Ribbon đang tạm hiện: bấm ra ngoài thì ẩn lại (như Word).
+  useEffect(() => {
+    if (!peek) return;
+    const down = (e: MouseEvent) => {
+      const el = e.target as HTMLElement;
+      if (ref.current?.contains(el) || el.closest('.popup, .modal-backdrop')) return;
+      app.setRibbonPeek(false);
+    };
+    document.addEventListener('mousedown', down);
+    return () => document.removeEventListener('mousedown', down);
+  }, [peek, app]);
+
   const inTable = editor.isActive('table');
   const onImage = editor.isActive('image');
   const active: Tab = (tab === 'table' && !inTable) || (tab === 'picture' && !onImage) ? 'home' : tab;
@@ -55,27 +112,37 @@ export function Ribbon({ app }: { app: AppApi }) {
   if (inTable) tabs.push({ id: 'table', label: t('tab.table'), ctx: true });
   if (onImage) tabs.push({ id: 'picture', label: t('tab.picture'), ctx: true });
 
+  // Toàn màn hình: Ribbon ẩn hẳn cho tới khi bấm "•••".
+  if (mode === 'full' && !peek) return null;
+
   return (
-    <div className={`ribbon ${collapsed ? 'collapsed' : ''}`}>
+    <div ref={ref} className={`ribbon mode-${mode} ${peek ? 'peek' : ''}`}>
       <div className="ribbon-tabs">
         {tabs.map((tb) => (
           <button
             key={tb.id}
             type="button"
-            className={`rtab ${tb.id === 'file' ? 'file' : ''} ${tb.id === active ? 'active' : ''} ${tb.ctx ? 'ctx' : ''}`}
+            className={`rtab ${tb.id === 'file' ? 'file' : ''} ${tb.id === active && showPanel ? 'active' : ''} ${tb.ctx ? 'ctx' : ''}`}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               if (tb.id === 'file') return app.openBackstage('home');
               setTab(tb.id);
-              setCollapsed(false);
+              if (mode !== 'always') app.setRibbonPeek(!(peek && tb.id === active));
             }}
-            onDoubleClick={() => tb.id !== 'file' && setCollapsed((c) => !c)}
+            // Như Word: nhấp đúp vào tab để chuyển giữa "Luôn hiện Ribbon" và "Chỉ hiện các tab".
+            onDoubleClick={() => tb.id !== 'file' && app.setRibbonMode(mode === 'always' ? 'tabs' : 'always')}
           >
             {tb.label}
           </button>
         ))}
+        {!showPanel && (
+          <>
+            <span className="flex" />
+            <RibbonDisplayButton app={app} />
+          </>
+        )}
       </div>
-      {!collapsed && (
+      {showPanel && (
         <div className="ribbon-panel">
           {active === 'home' && <HomeTab app={app} />}
           {active === 'insert' && <InsertTab app={app} />}
@@ -85,15 +152,8 @@ export function Ribbon({ app }: { app: AppApi }) {
           {active === 'table' && <TableTab app={app} />}
           {active === 'picture' && <PictureTab app={app} />}
           <span className="flex" />
-          <button type="button" className="collapse-btn" title={t('ribbon.collapse')} onClick={() => setCollapsed(true)}>
-            <ChevronUp size={14} />
-          </button>
+          <RibbonDisplayButton app={app} />
         </div>
-      )}
-      {collapsed && (
-        <button type="button" className="expand-btn" title={t('ribbon.expand')} onClick={() => setCollapsed(false)}>
-          <ChevronDown size={14} />
-        </button>
       )}
     </div>
   );

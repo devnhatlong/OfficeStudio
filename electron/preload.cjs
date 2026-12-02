@@ -32,4 +32,6 @@ contextBridge.exposeInMainWorld('desktop', {
   forceClose: () => ipcRenderer.send('app:force-close'),
   onCloseRequested: (cb) => listen('app:close-requested', cb),
   onOpenRequest: (cb) => listen('file:open-request', cb),
+  setFullScreen: (on) => ipcRenderer.send('window:fullscreen', on),
+  onLeftFullScreen: (cb) => listen('window:left-fullscreen', cb),
 });

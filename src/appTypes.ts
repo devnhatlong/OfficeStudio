@@ -16,6 +16,7 @@ export type ModalState =
   | { kind: 'pasteDefaults' };
 
 export type ViewMode = 'print' | 'web';
+export type RibbonMode = 'full' | 'tabs' | 'always';
 export type BackstageView = 'home' | 'new' | 'open' | 'info' | 'print' | 'export' | 'options';
 
 export interface AppApi {
@@ -43,6 +44,15 @@ export interface AppApi {
   setDefaultPage: (p: PageSettings) => void;
   /** Mở/đóng ngăn Bộ nhớ tạm (nút ↘ của nhóm Bộ nhớ tạm). */
   toggleClipboardPane: () => void;
+  /** Menu "Hiển thị Ribbon": toàn màn hình / chỉ hiện tab / luôn hiện. */
+  ribbonMode: RibbonMode;
+  setRibbonMode: (m: RibbonMode) => void;
+  /** Ribbon đang tạm hiện (khi ở chế độ chỉ tab / toàn màn hình). */
+  ribbonPeek: boolean;
+  setRibbonPeek: (v: boolean) => void;
+  /** Thanh công cụ Truy nhập Nhanh (Lưu / Hoàn tác / Làm lại). */
+  showQAT: boolean;
+  setShowQAT: (v: boolean) => void;
   /** Chế độ "bút tô sáng": màu đang dùng, 'none' = bút xóa tô sáng, null = tắt. */
   highlightPen: string | null;
   setHighlightPen: (c: string | null) => void;

@@ -21,6 +21,8 @@ export function TitleBar({ app, title, dirty, onSearch }: { app: AppApi; title: 
       <div className="tb-left">
         <AppLogo />
         <span className="tb-app">Writer</span>
+        {app.showQAT && (
+          <>
         <span className="tb-divider" />
         <button type="button" className="qa" title={t('tb.save')} onMouseDown={(e) => e.preventDefault()} onClick={() => app.save()}>
           <Save size={16} />
@@ -31,6 +33,8 @@ export function TitleBar({ app, title, dirty, onSearch }: { app: AppApi; title: 
         <button type="button" className="qa" title={t('tb.redo')} disabled={!editor.can().redo()} onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().redo().run()}>
           <Redo2 size={16} />
         </button>
+          </>
+        )}
         <span className="tb-title" title={title}>
           {title}
           {dirty && <span className="tb-dirty" title={t('tb.unsaved')}> •</span>}

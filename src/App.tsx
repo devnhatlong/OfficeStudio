@@ -10,7 +10,8 @@ import { desktop } from './lib/desktop';
 import { I18nProvider, makeT, type Lang } from './i18n';
 import { paraDefaultsCss, type ParaDefaults } from './lib/paraDefaults';
 import { saveFilters, baseName, bytesToDataUrl, extOf, fileToDataUrl, fileToHtml, formatOf, serialize, stripExt } from './lib/files';
-import type { AppApi, BackstageView, ModalState, ViewMode } from './appTypes';
+import type { AppApi, BackstageView, ModalState, RibbonMode, ViewMode } from './appTypes';
+import { Minimize2, MoreHorizontal } from 'lucide-react';
 import { TitleBar } from './components/TitleBar';
 import { Ribbon } from './components/Ribbon';
 import { Ruler } from './components/Ruler';
@@ -36,9 +37,11 @@ interface Prefs {
   lastMargins: MarginSetting | null;
   /** Thiết lập trang cho tài liệu mới ("Đặt làm Mặc định" trong Thiết lập trang). */
   defaultPage: PageSettings | null;
+  ribbonMode: RibbonMode;
+  showQAT: boolean;
 }
 function loadPrefs(): Prefs {
-  const d: Prefs = { page: DEFAULT_PAGE, zoom: 1, showRuler: true, spellcheck: true, lang: 'vi', paraDefaults: null, lastMargins: null, defaultPage: null };
+  const d: Prefs = { page: DEFAULT_PAGE, zoom: 1, showRuler: true, spellcheck: true, lang: 'vi', paraDefaults: null, lastMargins: null, defaultPage: null, ribbonMode: 'always', showQAT: true };
   try {
     return { ...d, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') };
   } catch {
@@ -99,6 +102,15 @@ export default function App() {
   const [globalDefaults, setGlobalDefaults] = useState<ParaDefaults | null>(prefs.paraDefaults ?? null);
   const [lastMargins, setLastMargins] = useState<MarginSetting | null>(prefs.lastMargins ?? null);
   const [defaultPage, setDefaultPage] = useState<PageSettings | null>(prefs.defaultPage ?? null);
+  // Menu "Hiển thị Ribbon". Không khởi động lại ở chế độ toàn màn hình.
+  const [ribbonMode, setRibbonModeState] = useState<RibbonMode>(prefs.ribbonMode === 'tabs' ? 'tabs' : 'always');
+  const [ribbonPeek, setRibbonPeek] = useState(false);
+  const [showQAT, setShowQAT] = useState(prefs.showQAT !== false);
+  const setRibbonMode = (m: RibbonMode) => {
+    setRibbonModeState(m);
+    setRibbonPeek(false);
+    desktop?.setFullScreen?.(m === 'full');
+  };
   const [docDefaults, setDocDefaults] = useState<ParaDefaults | null>(prefs.paraDefaults ?? null);
   const t = useMemo(() => makeT(lang), [lang]);
   // name = null: tài liệu chưa đặt tên, hiển thị "Tài liệu{n}" / "Document{n}" theo ngôn ngữ.
@@ -376,9 +388,12 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(
       PREFS_KEY,
-      JSON.stringify({ page, zoom, showRuler, spellcheck, lang, paraDefaults: globalDefaults, lastMargins, defaultPage }),
+      JSON.stringify({ page, zoom, showRuler, spellcheck, lang, paraDefaults: globalDefaults, lastMargins, defaultPage, ribbonMode, showQAT }),
     );
-  }, [page, zoom, showRuler, spellcheck, lang, globalDefaults, lastMargins, defaultPage]);
+  }, [page, zoom, showRuler, spellcheck, lang, globalDefaults, lastMargins, defaultPage, ribbonMode, showQAT]);
+
+  // Thoát toàn màn hình bằng cách khác (vd. phím của hệ thống) -> quay về "Luôn hiện Ribbon".
+  useEffect(() => desktop?.onLeftFullScreen?.(() => setRibbonModeState((m) => (m === 'full' ? 'always' : m))), []);
 
   // Định dạng đoạn mặc định của tài liệu hiện tại.
   useEffect(() => {
@@ -479,6 +494,8 @@ export default function App() {
       if (e.key === 'Escape' && backstageRef.current) setBackstage(null);
       else if (e.key === 'Escape' && painterRef.current) setPainter(null);
       else if (e.key === 'Escape' && penRef.current) setHighlightPen(null);
+      else if (e.key === 'Escape' && a.ribbonMode === 'full') a.setRibbonMode('always');
+      else if (mod && e.key === 'F1') a.setRibbonMode(a.ribbonMode === 'always' ? 'tabs' : 'always');
       else if (e.key === 'F12') void a.saveAs();
       else if (mod && e.shiftKey && k === 's') void a.saveAs();
       else if (mod && e.shiftKey && k === 'v') desktop?.edit('pasteAndMatchStyle');
@@ -579,6 +596,12 @@ export default function App() {
     lastMargins,
     setDefaultPage,
     toggleClipboardPane: () => setClipPane((v) => !v),
+    ribbonMode,
+    setRibbonMode,
+    ribbonPeek,
+    setRibbonPeek,
+    showQAT,
+    setShowQAT,
     highlightPen,
     setHighlightPen: (c) => {
       setHighlightPen(c);
@@ -639,7 +662,19 @@ export default function App() {
   return (
     <I18nProvider value={{ lang, t, setLang }}>
     <div className={`app ${painter ? 'painting' : ''} ${highlightPen ? 'highlighting' : ''}`}>
-      <TitleBar app={app} title={docName} dirty={dirty} onSearch={(term) => setFind({ mode: 'find', term })} />
+      {ribbonMode === 'full' ? (
+        // Toàn màn hình: chỉ còn thanh nhỏ ở góc trên để tạm hiện Ribbon hoặc thoát.
+        <div className="fs-bar">
+          <button type="button" title={t('rd.peek')} onMouseDown={(e) => e.preventDefault()} onClick={() => setRibbonPeek(!ribbonPeek)}>
+            <MoreHorizontal size={16} />
+          </button>
+          <button type="button" title={t('rd.exitFull')} onClick={() => setRibbonMode('always')}>
+            <Minimize2 size={14} />
+          </button>
+        </div>
+      ) : (
+        <TitleBar app={app} title={docName} dirty={dirty} onSearch={(term) => setFind({ mode: 'find', term })} />
+      )}
       <Ribbon app={app} />
       <div className="doc-area">
         {clipPane && (

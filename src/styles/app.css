@@ -96,10 +96,25 @@ input, select { font: inherit; color: inherit; }
   padding: 4px 4px 0;
   overflow: hidden;
 }
-.ribbon.collapsed { padding-bottom: 4px; }
-.collapse-btn, .expand-btn { border: 0; background: transparent; cursor: pointer; border-radius: 4px; align-self: flex-end; margin: 0 2px 4px; padding: 2px; color: var(--muted); }
-.collapse-btn:hover, .expand-btn:hover { background: #eef0ec; }
-.expand-btn { position: absolute; right: 12px; top: 6px; }
+/* Nút mũi tên "Hiển thị Ribbon" (góc dưới-phải Ribbon / cuối hàng tab khi chỉ hiện tab) */
+.collapse-btn { width: 26px; height: 24px; border: 1px solid transparent; background: transparent; cursor: pointer; border-radius: 4px; align-self: flex-end; margin: 0 2px 4px; padding: 0; display: grid; place-items: center; color: #444; }
+.collapse-btn:hover, .collapse-btn.open { background: #eef0ec; border-color: #c9ccc8; }
+.ribbon-tabs .dd-anchor { align-self: center; }
+.ribbon-tabs .collapse-btn { margin: 0 4px 0 0; }
+/* Chỉ hiện tab / toàn màn hình: Ribbon tạm hiện đè lên tài liệu */
+.ribbon.mode-tabs:not(.peek), .ribbon.mode-full:not(.peek) { padding-bottom: 4px; }
+.ribbon.peek .ribbon-panel { position: absolute; left: 8px; right: 8px; top: 32px; z-index: 45; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
+.ribbon.mode-full.peek { position: fixed; top: 0; left: 0; right: 0; z-index: 45; padding-top: 4px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); }
+.ribbon.mode-full.peek .ribbon-panel { top: 36px; }
+/* Thanh nhỏ ở góc trên khi toàn màn hình */
+.fs-bar { position: fixed; top: 0; right: 16px; z-index: 46; display: flex; gap: 2px; background: var(--chrome); border: 1px solid #d3d6d2; border-top: 0; border-radius: 0 0 6px 6px; padding: 2px 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); }
+.fs-bar button { width: 30px; height: 24px; border: 0; background: transparent; border-radius: 4px; display: grid; place-items: center; cursor: pointer; color: #333; }
+.fs-bar button:hover { background: #e3e6e2; }
+/* Menu Hiển thị Ribbon */
+.popup.rd-popup { padding: 4px 0; width: 260px; }
+.rd-title { font-weight: 700; padding: 8px 14px 6px; }
+.rd-menu .menu-item { padding: 8px 14px 8px 10px; }
+.rd-menu .mi-icon { width: 24px; }
 
 .group { display: flex; flex-direction: column; padding: 0 6px; border-right: 1px solid #e6e8e4; flex: none; }
 .group:last-of-type { border-right: 0; }
