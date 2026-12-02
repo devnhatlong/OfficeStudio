@@ -665,12 +665,14 @@ export function ContextMenu({ app }: { app: AppApi }) {
     window.addEventListener('wheel', wheel, { passive: true });
     window.addEventListener('blur', close);
     window.addEventListener('resize', close);
+    window.addEventListener('app:zooming', close);
     return () => {
       document.removeEventListener('mousedown', down, true);
       window.removeEventListener('keydown', key, true);
       window.removeEventListener('wheel', wheel);
       window.removeEventListener('blur', close);
       window.removeEventListener('resize', close);
+      window.removeEventListener('app:zooming', close);
     };
   }, [ctx, app]);
 

@@ -549,6 +549,8 @@ export default function App() {
     const wheel = (e: WheelEvent) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
+      // Như Word: đang Ctrl+cuộn để thu phóng thì tạm ẩn khung chọn ảnh, Tùy chọn Bố trí và menu chuột phải.
+      window.dispatchEvent(new Event('app:zooming'));
       setZoomState((z) => Math.min(5, Math.max(0.1, Math.round((z - Math.sign(e.deltaY) * 0.1) * 10) / 10)));
     };
     ws.addEventListener('wheel', wheel, { passive: false });

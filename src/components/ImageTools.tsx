@@ -148,6 +148,22 @@ export function ImageOverlay({ app, stackRef }: { app: AppApi; stackRef: RefObje
     return () => ro.disconnect();
   }, [el]);
   useEffect(() => setOpenLO(false), [img?.pos]);
+  // Đang Ctrl+cuộn thu phóng: đóng Tùy chọn Bố trí, ẩn khung chọn; hiện lại khi ngừng thu phóng (như Word).
+  const [zooming, setZooming] = useState(false);
+  useEffect(() => {
+    let timer = 0;
+    const on = () => {
+      setOpenLO(false);
+      setZooming(true);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setZooming(false), 350);
+    };
+    window.addEventListener('app:zooming', on);
+    return () => {
+      window.removeEventListener('app:zooming', on);
+      clearTimeout(timer);
+    };
+  }, []);
   // ---- Cắt ảnh (nút Crop của thanh công cụ nhỏ / tab Ảnh) ----
   const [cropping, setCropping] = useState(false);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -186,7 +202,7 @@ export function ImageOverlay({ app, stackRef }: { app: AppApi; stackRef: RefObje
     return () => window.removeEventListener('dragstart', hide, true);
   }, [openLO]);
 
-  if (!img || !el || !stack) return null;
+  if (!img || !el || !stack || zooming) return null;
   const a = img.attrs;
   const sr = stack.getBoundingClientRect();
   const r = el.getBoundingClientRect();

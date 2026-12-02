@@ -1055,3 +1055,5 @@ body.img-dragging .ProseMirror { cursor: move; }
 .pstyle:hover { border-color: #8aa7cf; background: #eef4fb; }
 .pstyle.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .pstyle img { max-width: 52px; max-height: 40px; object-fit: cover; width: 52px; height: 40px; box-sizing: content-box; }
+/* Đang tính ngắt dòng quanh ảnh: ảnh và khung chọn không chặn phép dò vị trí chữ. */
+body.wrap-measuring .ProseMirror img, body.wrap-measuring .img-ov, body.wrap-measuring .img-ov * { pointer-events: none !important; }
