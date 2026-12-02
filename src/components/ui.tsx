@@ -1,5 +1,5 @@
 // Các thành phần giao diện dùng chung: nút Ribbon, nhóm, menu thả xuống, bảng màu, hộp thoại.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as RKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, X } from 'lucide-react';
 import { useT } from '../i18n';
@@ -201,13 +201,25 @@ export const MenuSep = () => <div className="menu-sep" />;
 export const MenuTitle = ({ children }: { children: ReactNode }) => <div className="menu-title">{children}</div>;
 
 // ---------- Hộp thoại ----------
+/** Các hộp thoại đang mở (hộp thoại con mở chồng lên): Esc chỉ đóng cái trên cùng. */
+const modalStack: object[] = [];
+
 export function Modal({ title, onClose, children, footer, width = 420 }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number }) {
   const t = useT();
+  const [id] = useState(() => ({}));
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    modalStack.push(id);
+    return () => {
+      modalStack.splice(modalStack.indexOf(id), 1);
+    };
+  }, [id]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && modalStack.at(-1) === id) onClose();
+    };
     document.addEventListener('keydown', key);
     return () => document.removeEventListener('keydown', key);
-  }, [onClose]);
+  }, [onClose, id]);
   return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" style={{ width }} role="dialog" aria-label={title}>
@@ -301,13 +313,182 @@ export function SpinField({
   );
 }
 
-/** Ô nhập có danh sách gợi ý (dùng cho phông chữ và cỡ chữ). */
-export function Combo({ value, options, onCommit, width, title, renderOption, numeric }: { value: string; options: string[]; onCommit: (v: string) => void; width: number; title: string; renderOption?: (o: string) => ReactNode; numeric?: boolean }) {
+/** Cuộn danh sách để mục đang chọn hiện ra (lần mở đầu: đặt giữa danh sách). */
+function scrollToActive(box: HTMLElement | null) {
+  const el = box?.querySelector<HTMLElement>('.sel-item.active');
+  if (!box || !el) return;
+  const top = el.offsetTop - box.offsetTop;
+  if (top < box.scrollTop) box.scrollTop = top;
+  else if (top + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = top - (box.clientHeight - el.offsetHeight) / 2;
+}
+
+export interface SelectOption<T> {
+  value: T;
+  label: ReactNode;
+  disabled?: boolean;
+}
+
+/**
+ * Ô chọn (dropdown) dùng chung cho mọi hộp thoại — thay cho <select> để đồng bộ giao diện.
+ * Bàn phím như ô chọn của Windows: ↑/↓ đổi giá trị, Alt+↓ / Enter / Space mở danh sách, gõ chữ để nhảy tới mục.
+ */
+export function Select<T extends string | number>({
+  value,
+  options,
+  onChange,
+  disabled,
+  width,
+  title,
+  className = '',
+  placeholder,
+  'aria-label': ariaLabel,
+}: {
+  value: T | null | undefined;
+  options: SelectOption<T>[];
+  onChange: (v: T) => void;
+  disabled?: boolean;
+  width?: number | string;
+  title?: string;
+  className?: string;
+  placeholder?: ReactNode;
+  'aria-label'?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const typed = useRef({ s: '', t: 0 });
+  const idx = options.findIndex((o) => o.value === value);
+  const cur = idx >= 0 ? options[idx] : null;
+
+  const enabled = (i: number) => i >= 0 && i < options.length && !options[i].disabled;
+  const step = (from: number, d: 1 | -1) => {
+    for (let i = from + d; i >= 0 && i < options.length; i += d) if (enabled(i)) return i;
+    return from;
+  };
+  const pick = (i: number) => {
+    if (!enabled(i)) return;
+    setOpen(false);
+    if (options[i].value !== value) onChange(options[i].value);
+    anchor.current?.focus();
+  };
+  const openList = () => {
+    if (disabled) return;
+    setActive(idx >= 0 ? idx : step(-1, 1));
+    setOpen(true);
+  };
+  /** Gõ chữ: nhảy tới mục bắt đầu bằng chuỗi vừa gõ. */
+  const typeAhead = (ch: string, from: number) => {
+    const now = Date.now();
+    typed.current = { s: now - typed.current.t < 700 ? typed.current.s + ch.toLowerCase() : ch.toLowerCase(), t: now };
+    const text = (o: SelectOption<T>) => (typeof o.label === 'string' ? o.label : String(o.value)).toLowerCase();
+    const n = options.length;
+    for (let k = 1; k <= n; k++) {
+      const i = (from + (typed.current.s.length > 1 ? 0 : 1) + k - 1 + n) % n;
+      if (enabled(i) && text(options[i]).startsWith(typed.current.s)) return i;
+    }
+    return -1;
+  };
+
+  useEffect(() => {
+    if (open) scrollToActive(listRef.current);
+  }, [open, active]);
+
+  const onKey = (e: RKeyboardEvent) => {
+    if (disabled) return;
+    if (!open) {
+      if ((e.altKey && e.key === 'ArrowDown') || e.key === 'Enter' || e.key === ' ' || e.key === 'F4') {
+        e.preventDefault();
+        openList();
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const i = idx < 0 ? step(-1, 1) : step(idx, e.key === 'ArrowDown' ? 1 : -1);
+        if (enabled(i) && i !== idx) onChange(options[i].value);
+      } else if (e.key === 'Home' || e.key === 'End') {
+        e.preventDefault();
+        const i = e.key === 'Home' ? step(-1, 1) : step(options.length, -1);
+        if (enabled(i) && i !== idx) onChange(options[i].value);
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+        const i = typeAhead(e.key, idx);
+        if (i >= 0 && i !== idx) onChange(options[i].value);
+      }
+      return;
+    }
+    // Danh sách đang mở.
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation(); // không đóng luôn hộp thoại
+      setOpen(false);
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive((a) => step(a, e.key === 'ArrowDown' ? 1 : -1));
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      setActive(e.key === 'Home' ? step(-1, 1) : step(options.length, -1));
+    } else if (e.key === 'Enter' || e.key === ' ' || e.key === 'Tab') {
+      if (e.key !== 'Tab') e.preventDefault();
+      pick(active);
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+      const i = typeAhead(e.key, active);
+      if (i >= 0) setActive(i);
+    }
+  };
+
+  return (
+    <>
+      <button
+        ref={anchor}
+        type="button"
+        role="combobox"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        className={`sel ${open ? 'open' : ''} ${className}`}
+        style={width !== undefined ? { width } : undefined}
+        title={title}
+        disabled={disabled}
+        onClick={() => (open ? setOpen(false) : openList())}
+        onKeyDown={onKey}
+      >
+        <span className="sel-text">{cur ? cur.label : placeholder ?? ''}</span>
+        <svg className="sel-chev" width="10" height="6" viewBox="0 0 10 6" aria-hidden>
+          <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.3" />
+        </svg>
+      </button>
+      {open && (
+        <Popup anchor={anchor} onClose={() => setOpen(false)} className="sel-list" width={Math.max(anchor.current?.offsetWidth ?? 0, 60)}>
+          <div ref={listRef} role="listbox" className="sel-scroll">
+            {options.map((o, i) => (
+              <div
+                key={String(o.value)}
+                role="option"
+                aria-selected={i === idx}
+                className={`sel-item ${i === idx ? 'checked' : ''} ${i === active ? 'active' : ''} ${o.disabled ? 'disabled' : ''}`}
+                onMouseEnter={() => !o.disabled && setActive(i)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(i)}
+              >
+                {o.label}
+              </div>
+            ))}
+          </div>
+        </Popup>
+      )}
+    </>
+  );
+}
+
+/**
+ * Ô nhập có danh sách gợi ý (phông chữ, cỡ chữ) — cùng giao diện với Select: mũi tên, khoảng đệm và danh sách xổ xuống.
+ * Gõ để lọc, ↑/↓ chọn trong danh sách, Enter áp dụng, Esc huỷ, Alt+↓ / F4 mở danh sách.
+ */
+export function Combo({ value, options, onCommit, width, title, renderOption, numeric }: { value: string; options: string[]; onCommit: (v: string) => void; width: number | string; title: string; renderOption?: (o: string) => ReactNode; numeric?: boolean }) {
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState(false);
+  const [active, setActive] = useState(-1);
   const anchor = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) setText(value);
@@ -320,29 +501,47 @@ export function Combo({ value, options, onCommit, width, title, renderOption, nu
     if (v.trim()) onCommit(v.trim());
     else setText(value);
   };
+  const openList = () => {
+    setActive(Math.max(0, list.indexOf(value)));
+    setOpen(true);
+  };
+
+  useEffect(() => {
+    if (open) scrollToActive(listRef.current);
+  }, [open, active]);
 
   return (
-    <div ref={anchor} className="combo" style={{ width }} title={title}>
+    <div ref={anchor} className={`combo ${open ? 'open' : ''}`} style={{ width }} title={title}>
       <input
         ref={inputRef}
         value={text}
-        onFocus={(e) => {
-          e.target.select();
-          setOpen(true);
-        }}
+        onFocus={(e) => e.target.select()}
         onChange={(e) => {
           setText(e.target.value);
           setFilter(true);
           setOpen(true);
+          setActive(0);
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'F4') {
             e.preventDefault();
-            commit(text);
+            if (!open || e.key === 'F4' || e.altKey) return open && e.key === 'F4' ? setOpen(false) : openList();
+            const n = Math.min(list.length - 1, Math.max(0, active + (e.key === 'ArrowDown' ? 1 : -1)));
+            setActive(n);
+            if (list[n]) setText(list[n]);
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            commit(open && active >= 0 && list[active] && filter ? list[active] : text);
           } else if (e.key === 'Escape') {
-            setOpen(false);
-            setText(value);
-            onCommit('');
+            e.preventDefault();
+            e.stopPropagation(); // không đóng luôn hộp thoại
+            if (open) {
+              setOpen(false);
+              setText(value);
+            } else {
+              setText(value);
+              onCommit('');
+            }
           }
         }}
         onBlur={() => setTimeout(() => setOpen(false), 120)}
@@ -354,18 +553,40 @@ export function Combo({ value, options, onCommit, width, title, renderOption, nu
         onMouseDown={(e) => {
           e.preventDefault();
           if (open) setOpen(false);
-          else inputRef.current?.focus();
+          else {
+            inputRef.current?.focus();
+            openList();
+          }
         }}
       >
-        <ChevronDown size={11} />
+        <svg className="sel-chev" width="10" height="6" viewBox="0 0 10 6" aria-hidden>
+          <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.3" />
+        </svg>
       </button>
       {open && list.length > 0 && (
-        <Popup anchor={anchor} onClose={() => setOpen(false)} className={`combo-list ${numeric ? 'numeric' : ''}`} width={numeric ? width : undefined}>
-          {list.map((o) => (
-            <button key={o} type="button" className={`combo-item ${o === value ? 'checked' : ''}`} onMouseDown={(e) => { e.preventDefault(); commit(o); }}>
-              {renderOption ? renderOption(o) : o}
-            </button>
-          ))}
+        <Popup
+          anchor={anchor}
+          onClose={() => setOpen(false)}
+          className="sel-list"
+          width={Math.max(anchor.current?.offsetWidth ?? 0, numeric ? 0 : 230)}
+        >
+          <div ref={listRef} role="listbox" className={`sel-scroll ${numeric ? '' : 'tall'}`}>
+            {list.map((o, i) => (
+              <div
+                key={o}
+                role="option"
+                aria-selected={o === value}
+                className={`sel-item ${o === value ? 'checked' : ''} ${i === active ? 'active' : ''}`}
+                onMouseEnter={() => setActive(i)}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  commit(o);
+                }}
+              >
+                {renderOption ? renderOption(o) : o}
+              </div>
+            ))}
+          </div>
         </Popup>
       )}
     </div>

@@ -301,3 +301,49 @@
   right: calc(100% + 6px);
   white-space: nowrap;
 }
+/* ---------- Danh sách kiểu Word ---------- */
+@counter-style decimal-paren { system: extends decimal; suffix: ") "; }
+@counter-style lower-alpha-paren { system: extends lower-alpha; suffix: ") "; }
+@counter-style upper-alpha-paren { system: extends upper-alpha; suffix: ") "; }
+@counter-style lower-roman-paren { system: extends lower-roman; suffix: ") "; }
+@counter-style upper-roman-paren { system: extends upper-roman; suffix: ") "; }
+
+/* Nhiều cấp 1) a) i) */
+.ProseMirror ol[data-ml='paren'] { list-style-type: decimal-paren; }
+.ProseMirror ol[data-ml='paren'] ol:not([style]) { list-style-type: lower-alpha-paren; }
+.ProseMirror ol[data-ml='paren'] ol:not([style]) ol:not([style]) { list-style-type: lower-roman-paren; }
+/* Nhiều cấp ❖ ➢ ▪ */
+.ProseMirror ul[data-ml='symbols'] { list-style-type: '❖\2002'; }
+.ProseMirror ul[data-ml='symbols'] ul:not([style]) { list-style-type: '➢\2002'; }
+.ProseMirror ul[data-ml='symbols'] ul:not([style]) ul:not([style]) { list-style-type: '▪\2002'; }
+
+/* Định dạng tự định nghĩa theo cấp (thuộc tính levels → biến --lN-*) */
+.ProseMirror ol[data-levels] > li::marker { content: var(--l1-pre, "") counter(list-item, var(--l1-sty, decimal)) var(--l1-suf, ".") "\2002"; }
+.ProseMirror ol[data-levels] ol:not([style]) > li::marker { content: var(--l2-pre, "") counter(list-item, var(--l2-sty, lower-alpha)) var(--l2-suf, ".") "\2002"; }
+.ProseMirror ol[data-levels] ol:not([style]) ol:not([style]) > li::marker { content: var(--l3-pre, "") counter(list-item, var(--l3-sty, lower-roman)) var(--l3-suf, ".") "\2002"; }
+.ProseMirror ol[data-levels] ol:not([style]) ol:not([style]) ol:not([style]) > li::marker { content: var(--l4-pre, "") counter(list-item, var(--l4-sty, decimal)) var(--l4-suf, ".") "\2002"; }
+.ProseMirror ol[data-levels] ol:not([style]) ol:not([style]) ol:not([style]) ol:not([style]) > li::marker { content: var(--l5-pre, "") counter(list-item, var(--l5-sty, lower-alpha)) var(--l5-suf, ".") "\2002"; }
+.ProseMirror ol[data-levels] ol:not([style]) ol:not([style]) ol:not([style]) ol:not([style]) ol:not([style]) > li::marker { content: var(--l6-pre, "") counter(list-item, var(--l6-sty, lower-roman)) var(--l6-suf, ".") "\2002"; }
+.ProseMirror ol[data-levels] ol:not([style]) ol:not([style]) ol:not([style]) ol:not([style]) ol:not([style]) ol:not([style]) > li::marker { content: var(--l7-pre, "") counter(list-item, var(--l7-sty, decimal)) var(--l7-suf, ".") "\2002"; }
+.ProseMirror ol[data-levels] ol:not([style]) ol:not([style]) ol:not([style]) ol:not([style]) ol:not([style]) ol:not([style]) ol:not([style]) > li::marker { content: var(--l8-pre, "") counter(list-item, var(--l8-sty, lower-alpha)) var(--l8-suf, ".") "\2002"; }
+.ProseMirror ol[data-levels] ol:not([style]) ol:not([style]) ol:not([style]) ol:not([style]) ol:not([style]) ol:not([style]) ol:not([style]) ol:not([style]) > li::marker { content: var(--l9-pre, "") counter(list-item, var(--l9-sty, lower-roman)) var(--l9-suf, ".") "\2002"; }
+
+/* Đánh số đầu đề (thuộc tính tài liệu headingNumbering → data-hnum) */
+.ProseMirror[data-hnum] { counter-reset: hn1 hn2 hn3; }
+.ProseMirror[data-hnum] h1 { counter-increment: hn1; counter-reset: hn2 hn3; }
+.ProseMirror[data-hnum] h2 { counter-increment: hn2; counter-reset: hn3; }
+.ProseMirror[data-hnum] h3 { counter-increment: hn3; }
+.ProseMirror[data-hnum='article'] h1::before { content: var(--hn-article) counter(hn1, upper-roman) ".\2003"; }
+.ProseMirror[data-hnum='article'] h2::before { content: var(--hn-section) counter(hn1) "." counter(hn2, decimal-leading-zero) "\2003"; }
+.ProseMirror[data-hnum='article'] h3::before { content: "(" counter(hn3, lower-alpha) ")\2003"; }
+.ProseMirror[data-hnum='numbered'] h1::before { content: counter(hn1) "\2003"; }
+.ProseMirror[data-hnum='numbered'] h2::before { content: counter(hn1) "." counter(hn2) "\2003"; }
+.ProseMirror[data-hnum='numbered'] h3::before { content: counter(hn1) "." counter(hn2) "." counter(hn3) "\2003"; }
+.ProseMirror[data-hnum='outline'] h1::before { content: counter(hn1, upper-roman) ".\2003"; }
+.ProseMirror[data-hnum='outline'] h2::before { content: counter(hn2, upper-alpha) ".\2003"; }
+.ProseMirror[data-hnum='outline'] h3::before { content: counter(hn3) ".\2003"; }
+.ProseMirror[data-hnum='chapter'] h1::before { content: var(--hn-chapter) counter(hn1) "\2003"; }
+
+/* Chữ ẩn (Phông chữ ▸ Ẩn): không hiện, trừ khi bật dấu định dạng ¶ thì gạch chân chấm như Word. */
+.ProseMirror [data-hidden] { display: none; }
+.show-marks .ProseMirror [data-hidden] { display: inline; text-decoration: underline dotted #6f9bd6; text-underline-offset: 2px; }

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import type { AppApi } from '../appTypes';
-import { Modal } from './ui';
+import { Modal, Select } from './ui';
 import { useT, type TKey } from '../i18n';
 import { desktop, type ClipboardContent } from '../lib/desktop';
 import {
@@ -186,11 +186,15 @@ export function PasteDefaultsDialog({ close }: { close: () => void }) {
   const t = useT();
   const [d, setD] = useState(getPasteDefaults());
   const select = (k: 'within' | 'other') => (
-    <select value={d[k]} onChange={(e) => setD({ ...d, [k]: e.target.value as PasteMode })}>
-      <option value="keep">{t('paste.keep')}</option>
-      <option value="merge">{t('paste.merge')}</option>
-      <option value="text">{t('paste.text')}</option>
-    </select>
+    <Select<PasteMode>
+      value={d[k]}
+      onChange={(v) => setD({ ...d, [k]: v })}
+      options={[
+        { value: 'keep', label: t('paste.keep') },
+        { value: 'merge', label: t('paste.merge') },
+        { value: 'text', label: t('paste.text') },
+      ]}
+    />
   );
   return (
     <Modal

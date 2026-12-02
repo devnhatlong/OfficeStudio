@@ -11,6 +11,16 @@ export const FONTS = [
   'Corbel', 'Courier New', 'Georgia', 'Garamond', 'Palatino Linotype', 'Book Antiqua', 'Segoe UI',
   'Tahoma', 'Trebuchet MS', 'Verdana', 'Comic Sans MS', 'Impact', 'Lucida Console', 'Sitka Text',
 ];
+/** Phông / cỡ mặc định của tài liệu đang mở (Phông chữ ▸ Đặt làm Mặc định). */
+let docFont: string | null = null;
+let docSize: number | null = null;
+export function setDocFontDefaults(font: string | null, size: number | null) {
+  docFont = font;
+  docSize = size;
+}
+export const defaultFont = () => docFont || DEFAULT_FONT;
+export const defaultSize = () => docSize || DEFAULT_SIZE;
+
 export const FONT_SIZES = [8, 9, 10, 10.5, 11, 12, 13, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
 
 /** Bộ kiểu; tên hiển thị lấy từ i18n theo khóa `style.<id>`. */
@@ -48,9 +58,9 @@ export function currentFontSize(editor: Editor): number {
   const explicit = toPt(editor.getAttributes('textStyle').fontSize);
   if (explicit) return explicit;
   const parent = editor.state.selection.$from.parent;
-  if (parent.type.name === 'heading') return HEADING_PT[parent.attrs.level] ?? DEFAULT_SIZE;
-  if (parent.type.name === 'paragraph' && parent.attrs.styleName) return STYLE_PT[parent.attrs.styleName] ?? DEFAULT_SIZE;
-  return DEFAULT_SIZE;
+  if (parent.type.name === 'heading') return HEADING_PT[parent.attrs.level] ?? defaultSize();
+  if (parent.type.name === 'paragraph' && parent.attrs.styleName) return STYLE_PT[parent.attrs.styleName] ?? defaultSize();
+  return defaultSize();
 }
 
 export function currentFontFamily(editor: Editor): string {
@@ -58,7 +68,7 @@ export function currentFontFamily(editor: Editor): string {
   if (f) return f.split(',')[0].replace(/["']/g, '').trim();
   const p = editor.state.selection.$from.parent;
   if (p.type.name === 'paragraph' && p.attrs.styleName === 'title') return 'Calibri Light';
-  return DEFAULT_FONT;
+  return defaultFont();
 }
 
 export function setFontSize(editor: Editor, pt: number) {

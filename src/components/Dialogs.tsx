@@ -1,11 +1,12 @@
 // Các hộp thoại: liên kết, đếm từ, thu phóng, đoạn văn, thiết lập trang, phông chữ, bảng, giới thiệu.
 import { useState, type ReactNode } from 'react';
 import type { AppApi, ModalState } from '../appTypes';
-import { Modal, SpinField } from './ui';
-import { ColorButton } from './ColorPicker';
+import { Combo, Modal, SpinField } from './ui';
+import { FontDialog } from './FontDialog';
 import { PageSetupDialog } from './PageSetupDialog';
 import { PasteDefaultsDialog, PasteSpecialDialog } from './PasteMenu';
 import { TabsDialog } from './TabsDialog';
+import { DefineBulletDialog, DefineMultilevelDialog, DefineNumberDialog, NumberingValueDialog, SortDialog } from './ListDialogs';
 import { AppLogo } from './TitleBar';
 import { ParagraphDialog } from './ParagraphDialog';
 import { FONTS, FONT_SIZES, currentFontFamily, currentFontSize, setFontSize } from '../editor/format';
@@ -60,7 +61,7 @@ export function Dialogs(props: Props) {
     case 'page':
       return <PageSetupDialog app={props.app} close={props.close} initialTab={props.modal.tab} />;
     case 'font':
-      return <FontDialog {...props} />;
+      return <FontDialog app={props.app} close={props.close} />;
     case 'table':
       return <TableDialog {...props} />;
     case 'about':
@@ -71,6 +72,16 @@ export function Dialogs(props: Props) {
       return <PasteDefaultsDialog close={props.close} />;
     case 'tabs':
       return <TabsDialog app={props.app} close={props.close} />;
+    case 'defineBullet':
+      return <DefineBulletDialog editor={props.app.editor} close={props.close} />;
+    case 'defineNumber':
+      return <DefineNumberDialog editor={props.app.editor} close={props.close} />;
+    case 'numberingValue':
+      return <NumberingValueDialog editor={props.app.editor} close={props.close} />;
+    case 'defineMultilevel':
+      return <DefineMultilevelDialog editor={props.app.editor} close={props.close} />;
+    case 'sort':
+      return <SortDialog editor={props.app.editor} close={props.close} />;
   }
 }
 
@@ -182,90 +193,6 @@ function ParagraphDialogHost({ app, close }: Props) {
   return <ParagraphDialog editor={app.editor} close={close} onSetDefault={app.setParaDefaults} onTabs={() => app.openModal({ kind: 'tabs' })} />;
 }
 
-function FontDialog({ app, close }: Props) {
-  const t = useT();
-  const { editor } = app;
-  const ts = editor.getAttributes('textStyle');
-  const [font, setFont] = useState(currentFontFamily(editor));
-  const [size, setSize] = useState(currentFontSize(editor));
-  const [color, setColor] = useState<string | null>(ts.color ?? null);
-  const [marks, setMarks] = useState({
-    bold: editor.isActive('bold'),
-    italic: editor.isActive('italic'),
-    underline: editor.isActive('underline'),
-    strike: editor.isActive('strike'),
-    subscript: editor.isActive('subscript'),
-    superscript: editor.isActive('superscript'),
-  });
-  const ok = () => {
-    const c = editor.chain().focus().setFontFamily(font.includes(' ') ? `'${font}'` : font);
-    if (color) c.setColor(color);
-    else c.unsetColor();
-    for (const [k, v] of Object.entries(marks)) (v ? c.setMark(k) : c.unsetMark(k));
-    c.run();
-    setFontSize(editor, size);
-    close();
-  };
-  const labels: Record<keyof typeof marks, TKey> = {
-    bold: 'dlg.eBold',
-    italic: 'dlg.eItalic',
-    underline: 'dlg.eUnderline',
-    strike: 'dlg.eStrike',
-    subscript: 'dlg.eSub',
-    superscript: 'dlg.eSup',
-  };
-  return (
-    <Modal title={t('dlg.font')} onClose={close} width={480} footer={<Buttons onOk={ok} close={close} />}>
-      <div className="grid2">
-        <label className="field">
-          {t('dlg.font')}
-          <select value={font} onChange={(e) => setFont(e.target.value)}>
-            {[...new Set([font, ...FONTS])].map((f) => (
-              <option key={f} value={f}>
-                {f}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          {t('dlg.size')}
-          <input list="font-sizes" type="number" min={1} max={400} step={0.5} value={size} onChange={(e) => setSize(parseFloat(e.target.value || '13'))} />
-          <datalist id="font-sizes">
-            {FONT_SIZES.map((s) => (
-              <option key={s} value={s} />
-            ))}
-          </datalist>
-        </label>
-      </div>
-      <label className="field inline">
-        {t('dlg.fontColor')} <ColorButton value={color} onChange={setColor} />
-      </label>
-      <fieldset>
-        <legend>{t('dlg.effects')}</legend>
-        <div className="grid2">
-          {(Object.keys(marks) as (keyof typeof marks)[]).map((k) => (
-            <label key={k} className="check">
-              <input type="checkbox" checked={marks[k]} onChange={(e) => setMarks({ ...marks, [k]: e.target.checked })} /> {t(labels[k])}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <div
-        className="font-preview"
-        style={{
-          fontFamily: `'${font}'`,
-          fontSize: `${size}pt`,
-          color: color ?? '#000',
-          fontWeight: marks.bold ? 700 : 400,
-          fontStyle: marks.italic ? 'italic' : 'normal',
-          textDecoration: [marks.underline && 'underline', marks.strike && 'line-through'].filter(Boolean).join(' '),
-        }}
-      >
-        {t('dlg.preview')}
-      </div>
-    </Modal>
-  );
-}
 
 function TableDialog({ app, close }: Props) {
   const t = useT();

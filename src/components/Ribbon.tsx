@@ -17,69 +17,21 @@ import {
 } from './ui';
 import {
   FONTS, FONT_SIZES, STYLES, applyStyle, changeCase, currentFontFamily, currentFontSize, currentStyle, growFont, indent,
-  outdent, setFontSize, sortParagraphs,
+  outdent, setFontSize,
 } from '../editor/format';
 import { PAPERS, STD_PAPERS } from '../lib/page';
 import { MarginMenu } from './MarginMenu';
 import { PasteIcon, PasteMenu } from './PasteMenu';
 import { ColorPicker } from './ColorPicker';
 import { HighlightMenu } from './HighlightMenu';
+import { BulletMenu, MultilevelMenu, NumberingMenu } from './ListMenus';
+import { useFonts } from '../editor/fontFx';
 import {
   AlignIcon, BoldIcon, BordersIcon, BulletsIcon, ChangeCaseIcon, ClearFormatIcon, CopyIcon, CutIcon, FontColorGlyph,
   FormatPainterIcon, GrowFontIcon, HighlighterGlyph, IndentIcon, ItalicIcon, LineSpacingIcon, MultilevelIcon, NumberingIcon,
   OutdentIcon, PilcrowIcon, ShadingGlyph, ShrinkFontIcon, SortIcon, StrikeIcon, SubscriptIcon, SuperscriptIcon, UnderlineIcon,
 } from './icons';
 
-/** Menu "Danh sách nhiều cấp": 1. a. i. / 1. 1.1. 1.1.1. / • ◦ ▪ / Không có. */
-function MultilevelMenu({ editor, close }: { editor: Editor; close: () => void }) {
-  const t = useT();
-  const c = () => editor.chain().focus();
-  const apply = (kind: 'none' | 'default' | 'legal' | 'bullets') => {
-    if (kind === 'none') {
-      if (editor.isActive('orderedList')) c().toggleOrderedList().run();
-      else if (editor.isActive('bulletList')) c().toggleBulletList().run();
-    } else if (kind === 'bullets') {
-      if (!editor.isActive('bulletList')) c().toggleBulletList().run();
-      c().updateAttributes('bulletList', { listStyle: null }).run();
-    } else {
-      if (!editor.isActive('orderedList')) c().toggleOrderedList().run();
-      c().updateAttributes('orderedList', { listStyle: null, multilevel: kind === 'legal' ? 'legal' : null }).run();
-    }
-    close();
-  };
-  const sample = (labels: string[]) => (
-    <>
-      {labels.map((l, i) => (
-        <span key={i} style={{ paddingLeft: i * 8 }}>
-          <b>{l}</b>
-          <i />
-        </span>
-      ))}
-    </>
-  );
-  return (
-    <div className="ml-menu">
-      <div className="menu-title">{t('ml.library')}</div>
-      <div className="list-gallery ml-gallery">
-        <button type="button" className="list-sample ml-none" title={t('ml.none')} onMouseDown={(e) => e.preventDefault()} onClick={() => apply('none')}>
-          {t('ml.none')}
-        </button>
-        <button type="button" className="list-sample" title="1. a. i." onMouseDown={(e) => e.preventDefault()} onClick={() => apply('default')}>
-          {sample(['1.', 'a.', 'i.'])}
-        </button>
-        <button type="button" className="list-sample" title="1. 1.1. 1.1.1." onMouseDown={(e) => e.preventDefault()} onClick={() => apply('legal')}>
-          {sample(['1.', '1.1.', '1.1.1.'])}
-        </button>
-        <button type="button" className="list-sample" title="• ◦ ▪" onMouseDown={(e) => e.preventDefault()} onClick={() => apply('bullets')}>
-          {sample(['•', '◦', '▪'])}
-        </button>
-      </div>
-      <MenuSep />
-      <MenuItem label={t('ml.increase')} hint="Tab" onClick={() => { indent(editor); close(); }} />
-      <MenuItem label={t('ml.decrease')} hint="Shift+Tab" onClick={() => { outdent(editor); close(); }} />
-    </div>
-  );
-}
 import { desktop } from '../lib/desktop';
 import { LANGS, fmtNum, useI18n, useT, type Lang, type TKey } from '../i18n';
 
@@ -229,6 +181,7 @@ function HomeTab({ app }: { app: AppApi }) {
   const isAlign = (a: string) => editor.isActive({ textAlign: a }) || (a === 'left' && !['center', 'right', 'justify'].some((x) => editor.isActive({ textAlign: x })));
   const lineHeight = editor.state.selection.$from.parent.attrs.lineHeight as string | null;
 
+  const fonts = useFonts();
   const listStyle = (type: 'bulletList' | 'orderedList', style: string) => {
     if (!editor.isActive(type)) (type === 'bulletList' ? c().toggleBulletList() : c().toggleOrderedList()).run();
     c().updateAttributes(type, { listStyle: style }).run();
@@ -264,7 +217,7 @@ function HomeTab({ app }: { app: AppApi }) {
               width={150}
               title={t('font')}
               value={currentFontFamily(editor)}
-              options={FONTS}
+              options={fonts}
               renderOption={(f) => <span style={{ fontFamily: `'${f}'` }}>{f}</span>}
               onCommit={(f) => (f ? c().setFontFamily(f.includes(' ') ? `'${f}'` : f).run() : editor.commands.focus())}
             />
@@ -364,62 +317,30 @@ function HomeTab({ app }: { app: AppApi }) {
         <Col>
           <Row>
             <SplitBtn
+              className="lg-popup"
               title={t('bullets')}
               icon={<BulletsIcon />}
               active={editor.isActive('bulletList')}
               onClick={() => c().toggleBulletList().run()}
-              menu={(close) => (
-                <div className="list-gallery">
-                  {[['disc', '●'], ['circle', '○'], ['square', '■']].map(([s, ch]) => (
-                    <button key={s} type="button" className="list-sample" onMouseDown={(e) => e.preventDefault()} onClick={() => { listStyle('bulletList', s); close(); }}>
-                      {[0, 1, 2].map((i) => (
-                        <span key={i}><b>{ch}</b><i /></span>
-                      ))}
-                    </button>
-                  ))}
-                </div>
-              )}
+              menu={(close) => <BulletMenu app={app} close={close} />}
             />
             <SplitBtn
+              className="lg-popup"
               title={t('numbering')}
               icon={<NumberingIcon />}
               active={editor.isActive('orderedList')}
               onClick={() => c().toggleOrderedList().run()}
-              menu={(close) => (
-                <div className="list-gallery">
-                  {(
-                    [
-                      ['decimal', ['1.', '2.', '3.']],
-                      ['lower-alpha', ['a)', 'b)', 'c)']],
-                      ['upper-alpha', ['A.', 'B.', 'C.']],
-                      ['lower-roman', ['i.', 'ii.', 'iii.']],
-                      ['upper-roman', ['I.', 'II.', 'III.']],
-                    ] as const
-                  ).map(([s, labels]) => (
-                    <button key={s} type="button" className="list-sample" onMouseDown={(e) => e.preventDefault()} onClick={() => { listStyle('orderedList', s); close(); }}>
-                      {labels.map((l) => (
-                        <span key={l}><b>{l}</b><i /></span>
-                      ))}
-                    </button>
-                  ))}
-                </div>
-              )}
+              menu={(close) => <NumberingMenu app={app} close={close} />}
             />
-            <MenuBtn icon={<MultilevelIcon />} title={t('ml.title')}>
-              {(close) => <MultilevelMenu editor={editor} close={close} />}
+            <MenuBtn className="lg-popup" icon={<MultilevelIcon />} title={t('ml.title')}>
+              {(close) => <MultilevelMenu app={app} close={close} />}
             </MenuBtn>
             <Sep />
             <Btn icon={<OutdentIcon />} title={t('outdent')} onClick={() => outdent(editor)} />
             <Btn icon={<IndentIcon />} title={t('indent')} onClick={() => indent(editor)} />
             <Sep />
-            <MenuBtn icon={<SortIcon />} title={t('sort')}>
-              {(close) => (
-                <>
-                  <MenuItem label={t('sort.az')} onClick={() => { sortParagraphs(editor); close(); }} />
-                  <MenuItem label={t('sort.za')} onClick={() => { sortParagraphs(editor, true); close(); }} />
-                </>
-              )}
-            </MenuBtn>
+            <Btn icon={<SortIcon />} title={t('sort')} onClick={() => app.openModal({ kind: 'sort' })} />
+
             <Sep />
             <Btn icon={<PilcrowIcon />} title={t('marks')} active={app.showMarks} onClick={() => app.setShowMarks(!app.showMarks)} />
           </Row>

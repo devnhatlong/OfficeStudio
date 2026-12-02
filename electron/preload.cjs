@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('desktop', {
   printToPdf: (p) => ipcRenderer.invoke('file:pdf', p),
   print: () => ipcRenderer.invoke('file:print'),
   getPrinters: () => ipcRenderer.invoke('print:printers'),
+  listFonts: () => ipcRenderer.invoke('fonts:list'),
   printWith: (opts) => ipcRenderer.invoke('print:run', opts),
   printerProperties: (name) => ipcRenderer.invoke('print:properties', name),
   platform: process.platform,

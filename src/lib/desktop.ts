@@ -44,6 +44,8 @@ export interface DesktopApi {
   printToPdf(path: string): Promise<void>;
   print(): Promise<boolean>;
   getPrinters?(): Promise<PrinterInfo[]>;
+  /** Tên các họ phông chữ đã cài trên máy. */
+  listFonts?(): Promise<string[]>;
   printWith?(opts: PrintOptions): Promise<{ ok: boolean; reason: string }>;
   /** Mở hộp thoại cài đặt của driver máy in (chỉ Windows). */
   printerProperties?(name: string): Promise<boolean>;

@@ -1,7 +1,7 @@
 // Hộp thoại Thiết lập trang kiểu Word: 3 tab Lề / Giấy / Bố trí + Xem trước + Đặt làm Mặc định.
 import { useState, type ReactNode } from 'react';
 import type { AppApi } from '../appTypes';
-import { Modal, SpinField } from './ui';
+import { Modal, Select, SpinField } from './ui';
 import { useT, type TKey } from '../i18n';
 import {
   PAPERS, STD_PAPERS, layoutMargins, matchPaper, pageSizeCm, paperDims, type PageSettings, type PaperKey, type VAlign,
@@ -100,9 +100,7 @@ export function PageSetupDialog({ app, close, initialTab = 'margins' }: { app: A
   const applyTo = (
     <div className="ps-apply">
       <label>{t('ps.applyTo')}</label>
-      <select value="all" onChange={() => {}}>
-        <option value="all">{t('ps.wholeDoc')}</option>
-      </select>
+      <Select value="all" width={170} onChange={() => {}} options={[{ value: 'all', label: t('ps.wholeDoc') }]} />
     </div>
   );
   const preview = (
@@ -153,14 +151,15 @@ export function PageSetupDialog({ app, close, initialTab = 'margins' }: { app: A
                 <label>{t('ps.gutter')}</label>
                 <SpinField value={p.gutter ?? 0} unit="cm" step={0.1} min={0} max={20} onChange={(v) => set({ gutter: v })} />
                 <label>{t('ps.gutterPos')}</label>
-                <select
+                <Select<'left' | 'top'>
                   value={p.mirror ? 'left' : p.gutterPos ?? 'left'}
                   disabled={!!p.mirror}
-                  onChange={(e) => set({ gutterPos: e.target.value as 'left' | 'top' })}
-                >
-                  <option value="left">{t('ps.gpLeft')}</option>
-                  <option value="top">{t('ps.gpTop')}</option>
-                </select>
+                  onChange={(v) => set({ gutterPos: v })}
+                  options={[
+                    { value: 'left', label: t('ps.gpLeft') },
+                    { value: 'top', label: t('ps.gpTop') },
+                  ]}
+                />
               </div>
               {!valid && <p className="error small">{t('ps.tooSmall')}</p>}
             </Section>
@@ -179,13 +178,15 @@ export function PageSetupDialog({ app, close, initialTab = 'margins' }: { app: A
             <Section title={t('ps.pages')}>
               <div className="ps-row">
                 <label>{t('dlg.multiplePages')}</label>
-                <select
+                <Select<'normal' | 'mirror'>
+                  width={170}
                   value={p.mirror ? 'mirror' : 'normal'}
-                  onChange={(e) => set({ mirror: e.target.value === 'mirror', ...(e.target.value === 'mirror' ? { gutterPos: 'left' as const } : {}) })}
-                >
-                  <option value="normal">{t('dlg.normalPages')}</option>
-                  <option value="mirror">{t('dlg.mirrorMargins')}</option>
-                </select>
+                  onChange={(v) => set({ mirror: v === 'mirror', ...(v === 'mirror' ? { gutterPos: 'left' as const } : {}) })}
+                  options={[
+                    { value: 'normal', label: t('dlg.normalPages') },
+                    { value: 'mirror', label: t('dlg.mirrorMargins') },
+                  ]}
+                />
               </div>
             </Section>
             {preview}
@@ -197,20 +198,11 @@ export function PageSetupDialog({ app, close, initialTab = 'margins' }: { app: A
           <>
             <Section title={t('ps.paperSize')}>
               <div className="ps-paper">
-                <select
+                <Select<PaperKey>
                   value={p.paper}
-                  onChange={(e) => {
-                    const k = e.target.value as PaperKey;
-                    set(k === 'Custom' ? { paper: 'Custom', custom: paperDims(p) } : { paper: k, custom: undefined });
-                  }}
-                >
-                  {STD_PAPERS.map((k) => (
-                    <option key={k} value={k}>
-                      {PAPERS[k].label}
-                    </option>
-                  ))}
-                  <option value="Custom">{t('paper.custom')}</option>
-                </select>
+                  onChange={(k) => set(k === 'Custom' ? { paper: 'Custom', custom: paperDims(p) } : { paper: k, custom: undefined })}
+                  options={[...STD_PAPERS.map((k) => ({ value: k as PaperKey, label: PAPERS[k].label })), { value: 'Custom' as PaperKey, label: t('paper.custom') }]}
+                />
                 <div className="ps-grid2">
                   <label>{t('ps.width')}</label>
                   <SpinField value={size.w} unit="cm" step={0.1} min={1} max={558.7} onChange={(v) => setSize(v, size.h)} />
@@ -254,9 +246,7 @@ export function PageSetupDialog({ app, close, initialTab = 'margins' }: { app: A
             <Section title={t('ps.section')}>
               <div className="ps-row">
                 <label>{t('ps.sectionStart')}</label>
-                <select value="new" disabled onChange={() => {}}>
-                  <option value="new">{t('ps.newPage')}</option>
-                </select>
+                <Select value="new" width={170} disabled onChange={() => {}} options={[{ value: 'new', label: t('ps.newPage') }]} />
               </div>
             </Section>
             <Section title={t('ps.hf')}>
@@ -279,12 +269,17 @@ export function PageSetupDialog({ app, close, initialTab = 'margins' }: { app: A
             <Section title={t('ps.page')}>
               <div className="ps-row">
                 <label>{t('ps.vAlign')}</label>
-                <select value={p.vAlign ?? 'top'} onChange={(e) => set({ vAlign: e.target.value as VAlign })}>
-                  <option value="top">{t('ps.vTop')}</option>
-                  <option value="center">{t('ps.vCenter')}</option>
-                  <option value="justify">{t('ps.vJustify')}</option>
-                  <option value="bottom">{t('ps.vBottom')}</option>
-                </select>
+                <Select<VAlign>
+                  width={170}
+                  value={p.vAlign ?? 'top'}
+                  onChange={(v) => set({ vAlign: v })}
+                  options={[
+                    { value: 'top', label: t('ps.vTop') },
+                    { value: 'center', label: t('ps.vCenter') },
+                    { value: 'justify', label: t('ps.vJustify') },
+                    { value: 'bottom', label: t('ps.vBottom') },
+                  ]}
+                />
               </div>
             </Section>
             {preview}

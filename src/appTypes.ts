@@ -14,7 +14,12 @@ export type ModalState =
   | { kind: 'about' }
   | { kind: 'pasteSpecial' }
   | { kind: 'pasteDefaults' }
-  | { kind: 'tabs' };
+  | { kind: 'tabs' }
+  | { kind: 'defineBullet' }
+  | { kind: 'defineNumber' }
+  | { kind: 'numberingValue' }
+  | { kind: 'defineMultilevel' }
+  | { kind: 'sort' };
 
 export type ViewMode = 'print' | 'web';
 export type RibbonMode = 'full' | 'tabs' | 'always';

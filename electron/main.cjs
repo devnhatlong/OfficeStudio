@@ -276,6 +276,27 @@ function windowsPrinterInfo() {
 }
 
 // Danh sách máy in cho màn hình In.
+// Danh sách phông chữ đã cài (giống danh sách phông của Word). Lưu lại sau lần đọc đầu.
+let fontList = null;
+ipcMain.handle('fonts:list', () => {
+  if (!fontList) {
+    fontList = new Promise((resolve) => {
+      if (process.platform !== 'win32') return resolve([]);
+      execFile(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Drawing; (New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name }',
+        ],
+        { timeout: 15000, windowsHide: true, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 },
+        (err, stdout) => resolve(err ? [] : [...new Set(String(stdout).split(/\r?\n/).map((s) => s.trim()).filter(Boolean))]),
+      );
+    });
+  }
+  return fontList;
+});
 ipcMain.handle('print:printers', async () => {
   const [list, info] = await Promise.all([win.webContents.getPrintersAsync(), windowsPrinterInfo()]);
   return list.map((p) => ({

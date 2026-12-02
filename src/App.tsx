@@ -4,7 +4,7 @@ import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { buildExtensions } from './editor/extensions';
 import type { PageLayout } from './editor/pagination';
 import type { TabAlign, TabConfig, TabStop } from './editor/tabs';
-import { applyPainter, capturePainter, type PainterData } from './editor/format';
+import { applyPainter, capturePainter, setDocFontDefaults, type PainterData } from './editor/format';
 import { pasteHtml, pasteModeFor } from './editor/paste';
 import { CM, DEFAULT_PAGE, PAGE_GAP, findPreset, layoutMargins, mirrorShift, pageSizeCm, type MarginSetting, type PageSettings } from './lib/page';
 import { desktop } from './lib/desktop';
@@ -417,6 +417,7 @@ export default function App() {
       document.head.appendChild(el);
     }
     el.textContent = paraDefaultsCss(docDefaults, '.ProseMirror');
+    setDocFontDefaults(docDefaults?.fontFamily ?? null, docDefaults?.fontSize ?? null);
     if (editor) editor.view.dispatch(editor.state.tr.setMeta('layoutChanged', true));
   }, [docDefaults, editor]);
 
@@ -622,8 +623,14 @@ export default function App() {
       editor.commands.focus();
     },
     setParaDefaults: (d, scope) => {
-      setDocDefaults(d);
-      if (scope === 'all') setGlobalDefaults(d);
+      // Hộp thoại Đoạn văn không gửi phông → giữ phông mặc định đã đặt trước đó.
+      const merged: ParaDefaults = {
+        ...d,
+        fontFamily: 'fontFamily' in d ? d.fontFamily : docDefaults?.fontFamily,
+        fontSize: 'fontSize' in d ? d.fontSize : docDefaults?.fontSize,
+      };
+      setDocDefaults(merged);
+      if (scope === 'all') setGlobalDefaults(merged);
       setDirty(true);
     },
     togglePainter: () => setPainter((p) => (p ? null : capturePainter(editor))),

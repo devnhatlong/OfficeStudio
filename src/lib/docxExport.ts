@@ -7,6 +7,7 @@ import {
   HeadingLevel,
   ImageRun,
   LevelFormat,
+  LevelSuffix,
   LineRuleType,
   Packer,
   PageBreak,
@@ -20,11 +21,14 @@ import {
   LeaderType,
   TabStopType,
   TextRun,
+  UnderlineType,
   VerticalAlignSection,
   WidthType,
 } from 'docx';
 import type { JSONContent } from '@tiptap/react';
 import { DEFAULT_FONT, DEFAULT_SIZE } from '../editor/format';
+import { parseFx, type UnderlineStyle } from '../editor/fontFx';
+import { familyLevels, headingLevels, inheritsFamily, type HeadingNumberingAttr } from '../editor/lists';
 import { CM, layoutMargins, pageSizeCm, type PageSettings } from './page';
 import type { ParaDefaults } from './paraDefaults';
 
@@ -42,6 +46,9 @@ interface Ctx {
   images: Map<string, Img>;
   contentWidthPx: number;
   instance: number;
+  /** Định nghĩa đánh số đã tạo (khoá → cấu hình). */
+  numbering: Map<string, { reference: string; levels: any[] }>;
+  headingNumbering: HeadingNumberingAttr | null;
 }
 
 const ALIGN: Record<string, (typeof AlignmentType)[keyof typeof AlignmentType]> = {
@@ -138,6 +145,17 @@ function inlines(nodes: JSONContent[] | undefined, ctx: Ctx, base: Record<string
           if (a.fontFamily) o.font = String(a.fontFamily).split(',')[0].replace(/["']/g, '').trim();
           const pt = parsePt(a.fontSize);
           if (pt) o.size = Math.round(pt * 2);
+          const fx = parseFx(a.fx);
+          if (fx) {
+            if (fx.u) o.underline = { type: UNDERLINE_TYPE[fx.u], ...(fx.uc ? { color: hex(fx.uc) } : {}) };
+            if (fx.dstrike) o.doubleStrike = true;
+            if (fx.caps === 'small') o.smallCaps = true;
+            if (fx.caps === 'all') o.allCaps = true;
+            if (fx.hidden) o.vanish = true;
+            if (fx.sp) o.characterSpacing = Math.round(fx.sp * 20); // twip
+            if (fx.pos) o.position = `${fx.pos}pt`;
+            if (fx.kern) o.kern = Math.round(fx.kern * 2); // nửa pt
+          }
           break;
         }
       }
@@ -219,58 +237,83 @@ function paragraphProps(attrs: Record<string, any> = {}) {
   return p;
 }
 
-const LIST_FORMATS: Record<string, { format: (typeof LevelFormat)[keyof typeof LevelFormat]; text: (l: number) => string }> = {
-  decimal: { format: LevelFormat.DECIMAL, text: (l) => `%${l + 1}.` },
-  'lower-alpha': { format: LevelFormat.LOWER_LETTER, text: (l) => `%${l + 1})` },
-  'upper-alpha': { format: LevelFormat.UPPER_LETTER, text: (l) => `%${l + 1}.` },
-  'lower-roman': { format: LevelFormat.LOWER_ROMAN, text: (l) => `%${l + 1}.` },
-  'upper-roman': { format: LevelFormat.UPPER_ROMAN, text: (l) => `%${l + 1}.` },
+const LEVEL_FORMAT: Record<string, (typeof LevelFormat)[keyof typeof LevelFormat]> = {
+  decimal: LevelFormat.DECIMAL,
+  'upper-roman': LevelFormat.UPPER_ROMAN,
+  'lower-roman': LevelFormat.LOWER_ROMAN,
+  'upper-alpha': LevelFormat.UPPER_LETTER,
+  'lower-alpha': LevelFormat.LOWER_LETTER,
+  'decimal-leading-zero': LevelFormat.DECIMAL_ZERO,
+  bullet: LevelFormat.BULLET,
 };
-const BULLETS: Record<string, string> = { disc: '•', circle: '◦', square: '▪' };
+const escPct = (s: string) => s.replace(/%/g, '%%');
+const UNDERLINE_TYPE: Record<UnderlineStyle, (typeof UnderlineType)[keyof typeof UnderlineType]> = {
+  single: UnderlineType.SINGLE,
+  double: UnderlineType.DOUBLE,
+  thick: UnderlineType.THICK,
+  dotted: UnderlineType.DOTTED,
+  dashed: UnderlineType.DASH,
+  wave: UnderlineType.WAVE,
+};
 
-function numberingConfig() {
-  const config: any[] = [];
-  const cycle = [LevelFormat.DECIMAL, LevelFormat.LOWER_LETTER, LevelFormat.LOWER_ROMAN];
-  for (const [key, f] of Object.entries(LIST_FORMATS)) {
-    config.push({
-      reference: `num-${key}`,
-      levels: Array.from({ length: 9 }, (_, l) => ({
-        level: l,
-        format: l === 0 ? f.format : cycle[l % 3],
-        text: l === 0 ? f.text(0) : `%${l + 1}.`,
-        alignment: AlignmentType.LEFT,
-        style: { paragraph: { indent: { left: 720 * (l + 1), hanging: 360 } } },
-      })),
-    });
-  }
-  // Kiểu pháp lý 1. 1.1. 1.1.1.
-  config.push({
-    reference: 'num-legal',
-    levels: Array.from({ length: 9 }, (_, l) => ({
+/**
+ * Tạo (hoặc dùng lại) định nghĩa đánh số cho một danh sách bắt đầu ở cấp `base`:
+ * cấp base + r lấy định dạng familyLevels[r] — giống cách doc.css vẽ danh sách con mặc định.
+ */
+function listReference(ctx: Ctx, type: string, attrs: Record<string, any>, base: number) {
+  const fam = familyLevels(type, attrs);
+  const start = type === 'orderedList' ? Math.max(0, Number(attrs.start ?? 1)) : 1;
+  const key = JSON.stringify([fam, base, start]);
+  let ref = ctx.numbering.get(key)?.reference;
+  if (ref) return ref;
+  ref = `list-${ctx.numbering.size + 1}`;
+  const levels = Array.from({ length: 9 }, (_, l) => {
+    const r = l - base;
+    const d = r >= 0 ? fam[r] : fam[0];
+    const text =
+      d.style === 'bullet'
+        ? d.pre
+        : d.legal
+          ? Array.from({ length: Math.max(1, r + 1) }, (_, i) => `%${base + i + 1}`).join('.') + '.'
+          : `${escPct(d.pre)}%${l + 1}${escPct(d.suf)}`;
+    return {
       level: l,
-      format: LevelFormat.DECIMAL,
-      text: Array.from({ length: l + 1 }, (_, i) => `%${i + 1}`).join('.') + '.',
+      format: LEVEL_FORMAT[d.style] ?? LevelFormat.DECIMAL,
+      text,
+      start: l === base ? start : 1,
       alignment: AlignmentType.LEFT,
-      style: { paragraph: { indent: { left: 720 * (l + 1), hanging: 360 + 180 * Math.min(l, 3) } } },
-    })),
+      style: { paragraph: { indent: { left: 720 * (l + 1), hanging: 360 + (d.legal ? 180 * Math.min(Math.max(r, 0), 3) : 0) } } },
+    };
   });
-  for (const [key, ch] of Object.entries(BULLETS)) {
-    const chars = [ch, '◦', '▪'];
-    config.push({
-      reference: `bul-${key}`,
-      levels: Array.from({ length: 9 }, (_, l) => ({
-        level: l,
-        format: LevelFormat.BULLET,
-        text: l === 0 ? ch : chars[l % 3],
-        alignment: AlignmentType.LEFT,
-        style: { paragraph: { indent: { left: 720 * (l + 1), hanging: 360 } } },
-      })),
-    });
-  }
-  return config;
+  ctx.numbering.set(key, { reference: ref, levels });
+  return ref;
 }
 
+/** Định nghĩa đánh số đầu đề (cấp 1-3 gắn với Heading 1-3). */
+function headingNumberingConfig(h: HeadingNumberingAttr) {
+  const defs = headingLevels(h);
+  const texts: Record<HeadingNumberingAttr['style'], string[]> = {
+    article: [`${escPct(h.article ? h.article + ' ' : '')}%1.`, `${escPct(h.section ? h.section + ' ' : '')}%1.%2`, '(%3)'],
+    numbered: ['%1', '%1.%2', '%1.%2.%3'],
+    outline: ['%1.', '%2.', '%3.'],
+    chapter: [`${escPct(h.chapter ? h.chapter + ' ' : '')}%1`, '', ''],
+  };
+  return {
+    reference: 'heading-numbering',
+    levels: Array.from({ length: 3 }, (_, l) => ({
+      level: l,
+      format: LEVEL_FORMAT[defs[l].style],
+      text: texts[h.style][l],
+      // "Mục 1.01": số của Điều (La Mã) ghi dạng thập phân như Word.
+      isLegalNumberingStyle: h.style === 'article' && l === 1,
+      suffix: LevelSuffix.SPACE,
+      alignment: AlignmentType.LEFT,
+      style: { paragraph: { indent: { left: 0, hanging: 0 } } },
+    })),
+  };
+}
 interface ListCtx {
+  type: string;
   reference: string;
   level: number;
   instance: number;
@@ -286,21 +329,17 @@ function blocks(nodes: JSONContent[] | undefined, ctx: Ctx, list?: ListCtx, extr
         break;
       case 'heading': {
         const level = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3][(attrs.level ?? 1) - 1];
-        out.push(new Paragraph({ ...paragraphProps(attrs), ...extra, heading: level, children: inlines(n.content, ctx) }));
+        const hnum = ctx.headingNumbering && !list ? { numbering: { reference: 'heading-numbering', level: (attrs.level ?? 1) - 1 } } : {};
+        out.push(new Paragraph({ ...paragraphProps(attrs), ...extra, ...hnum, heading: level, children: inlines(n.content, ctx) }));
         break;
       }
       case 'bulletList':
       case 'orderedList': {
-        const style = attrs.listStyle as string | null;
-        // Danh sách con của danh sách kiểu pháp lý thừa hưởng 1.1. 1.1.1.
-        const legal = n.type === 'orderedList' && (attrs.multilevel === 'legal' || (list?.reference === 'num-legal' && !style));
-        const reference = legal
-          ? 'num-legal'
-          : n.type === 'bulletList'
-            ? `bul-${style && BULLETS[style] ? style : 'disc'}`
-            : `num-${style && LIST_FORMATS[style] ? style : 'decimal'}`;
         const level = list ? list.level + 1 : 0;
-        const instance = list && list.reference === reference ? list.instance : ++ctx.instance;
+        // Danh sách con không có định dạng riêng đi theo họ của danh sách cha (như doc.css).
+        const inherit = list && list.type === n.type && inheritsFamily(attrs);
+        const reference = inherit ? list.reference : listReference(ctx, n.type, attrs, level);
+        const instance = inherit ? list.instance : ++ctx.instance;
         for (const item of n.content ?? []) {
           let first = true;
           for (const child of item.content ?? []) {
@@ -315,7 +354,7 @@ function blocks(nodes: JSONContent[] | undefined, ctx: Ctx, list?: ListCtx, extr
                 }),
               );
               first = false;
-            } else out.push(...blocks([child], ctx, { reference, level, instance }));
+            } else out.push(...blocks([child], ctx, { reference, level, instance, type: n.type }));
           }
         }
         break;
@@ -451,6 +490,8 @@ export async function exportDocx(doc: JSONContent, page: PageSettings, title: st
     images: await loadImages(doc),
     contentWidthPx: (size.w - layoutMargins(page).left - layoutMargins(page).right) * CM,
     instance: 0,
+    numbering: new Map(),
+    headingNumbering: (doc.attrs?.headingNumbering as HeadingNumberingAttr | null) ?? null,
   };
   const children = blocks(doc.content, ctx);
 
@@ -458,11 +499,13 @@ export async function exportDocx(doc: JSONContent, page: PageSettings, title: st
     title,
     creator: 'OfficeStudio Writer',
     evenAndOddHeaderAndFooters: !!page.diffOddEven,
-    numbering: { config: numberingConfig() },
+    numbering: {
+      config: [...ctx.numbering.values(), ...(ctx.headingNumbering ? [headingNumberingConfig(ctx.headingNumbering)] : [])],
+    },
     styles: {
       default: {
         document: {
-          run: { font: DEFAULT_FONT, size: DEFAULT_SIZE * 2 },
+          run: { font: paraDefaults?.fontFamily || DEFAULT_FONT, size: Math.round((paraDefaults?.fontSize || DEFAULT_SIZE) * 2) },
           paragraph: defaultParagraph(paraDefaults),
         },
         heading1: { run: { size: 36, color: '1D4F91', bold: true }, paragraph: { spacing: { before: 360, after: 120 } } },

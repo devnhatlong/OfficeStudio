@@ -1,7 +1,7 @@
 // Hộp thoại Đoạn văn theo bố cục quen thuộc: 2 tab "Thụt lề và Giãn cách" / "Ngắt Dòng và Trang".
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Editor } from '@tiptap/react';
-import { Modal, SpinField } from './ui';
+import { Modal, Select, SpinField } from './ui';
 import { useT, type TFn } from '../i18n';
 import { pickDefaults, type ParaDefaults } from '../lib/paraDefaults';
 
@@ -198,27 +198,26 @@ export function ParagraphDialog({
             <Section title={t('para.general')}>
               <div className="pd-grid">
                 <label>{t('para.alignment')}</label>
-                <select value={f.textAlign} onChange={(e) => set('textAlign', e.target.value)}>
-                  <option value="left">{t('dlg.alLeft')}</option>
-                  <option value="center">{t('dlg.alCenter')}</option>
-                  <option value="right">{t('dlg.alRight')}</option>
-                  <option value="justify">{t('dlg.alJustify')}</option>
-                </select>
+                <Select
+                  value={f.textAlign}
+                  onChange={(v) => set('textAlign', v)}
+                  options={[
+                    { value: 'left', label: t('dlg.alLeft') },
+                    { value: 'center', label: t('dlg.alCenter') },
+                    { value: 'right', label: t('dlg.alRight') },
+                    { value: 'justify', label: t('dlg.alJustify') },
+                  ]}
+                />
                 <span />
                 <label>{t('para.outline')}</label>
                 {initial.heading ? (
-                  <select value={initial.heading} disabled>
-                    <option value={initial.heading}>{t('para.level', { n: initial.heading })}</option>
-                  </select>
+                  <Select value={initial.heading} disabled onChange={() => {}} options={[{ value: initial.heading, label: t('para.level', { n: initial.heading }) }]} />
                 ) : (
-                  <select value={f.outlineLevel ?? 0} onChange={(e) => set('outlineLevel', Number(e.target.value) || null)}>
-                    <option value={0}>{t('para.bodyText')}</option>
-                    {Array.from({ length: 9 }, (_, i) => (
-                      <option key={i} value={i + 1}>
-                        {t('para.level', { n: i + 1 })}
-                      </option>
-                    ))}
-                  </select>
+                  <Select
+                    value={f.outlineLevel ?? 0}
+                    onChange={(v) => set('outlineLevel', v || null)}
+                    options={[{ value: 0, label: t('para.bodyText') }, ...Array.from({ length: 9 }, (_, i) => ({ value: i + 1, label: t('para.level', { n: i + 1 }) }))]}
+                  />
                 )}
                 <label className="pd-check disabled">
                   <input type="checkbox" disabled /> {t('para.collapsed')}
@@ -235,17 +234,15 @@ export function ParagraphDialog({
 
                 <label>{t('para.right')}</label>
                 <SpinField value={f.indentRight} unit="cm" step={0.1} min={-10} max={30} onChange={(v) => set('indentRight', v)} />
-                <select
+                <Select<Special>
                   value={f.special}
-                  onChange={(e) => {
-                    const sp = e.target.value as Special;
-                    setF((s) => ({ ...s, special: sp, by: sp === 'none' ? null : s.by ?? 1.27 }));
-                  }}
-                >
-                  <option value="none">{t('para.none')}</option>
-                  <option value="first">{t('para.firstLine')}</option>
-                  <option value="hanging">{t('para.hanging')}</option>
-                </select>
+                  onChange={(sp) => setF((s) => ({ ...s, special: sp, by: sp === 'none' ? null : s.by ?? 1.27 }))}
+                  options={[
+                    { value: 'none', label: t('para.none') },
+                    { value: 'first', label: t('para.firstLine') },
+                    { value: 'hanging', label: t('para.hanging') },
+                  ]}
+                />
                 <SpinField value={f.by} unit="cm" step={0.1} min={0} max={30} disabled={f.special === 'none'} onChange={(v) => set('by', v)} width={90} />
               </div>
               <label className="pd-check disabled">
@@ -262,14 +259,18 @@ export function ParagraphDialog({
 
                 <label>{t('para.after')}</label>
                 <SpinField value={f.spaceAfter} unit="pt" step={6} min={0} max={1584} onChange={(v) => set('spaceAfter', v)} />
-                <select value={f.lineMode} onChange={(e) => changeLineMode(e.target.value as LineMode)}>
-                  <option value="single">{t('para.single')}</option>
-                  <option value="oneHalf">{t('para.oneHalf')}</option>
-                  <option value="double">{t('para.double')}</option>
-                  <option value="atLeast">{t('para.atLeast')}</option>
-                  <option value="exact">{t('para.exactly')}</option>
-                  <option value="multiple">{t('para.multiple')}</option>
-                </select>
+                <Select<LineMode>
+                  value={f.lineMode}
+                  onChange={changeLineMode}
+                  options={[
+                    { value: 'single', label: t('para.single') },
+                    { value: 'oneHalf', label: t('para.oneHalf') },
+                    { value: 'double', label: t('para.double') },
+                    { value: 'atLeast', label: t('para.atLeast') },
+                    { value: 'exact', label: t('para.exactly') },
+                    { value: 'multiple', label: t('para.multiple') },
+                  ]}
+                />
                 <SpinField
                   value={atDisabled ? null : f.lineAt}
                   unit={atUnit}

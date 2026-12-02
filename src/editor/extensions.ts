@@ -15,6 +15,34 @@ import { DragSelect } from './dragSelect';
 import { TabStops, type TabConfig } from './tabs';
 import { Pagination, type PageLayout } from './pagination';
 import { growFont } from './format';
+import { formatNumber, parseLevels, type HeadingNumberingAttr } from './lists';
+import { cssText, fxCss, parseFx } from './fontFx';
+import { Plugin } from '@tiptap/pm/state';
+
+/** Gắn kiểu đánh số đầu đề của tài liệu lên phần tử soạn thảo (doc.css dùng counter để vẽ số). */
+const HeadingNumberingView = Extension.create({
+  name: 'headingNumberingView',
+  addProseMirrorPlugins() {
+    const sync = (dom: HTMLElement, h: HeadingNumberingAttr | null) => {
+      if (!h) {
+        dom.removeAttribute('data-hnum');
+        return;
+      }
+      dom.setAttribute('data-hnum', h.style);
+      dom.style.setProperty('--hn-article', JSON.stringify(h.article ? h.article + ' ' : ''));
+      dom.style.setProperty('--hn-section', JSON.stringify(h.section ? h.section + ' ' : ''));
+      dom.style.setProperty('--hn-chapter', JSON.stringify(h.chapter ? h.chapter + ' ' : ''));
+    };
+    return [
+      new Plugin({
+        view: (view) => {
+          sync(view.dom, view.state.doc.attrs.headingNumbering);
+          return { update: (v) => sync(v.dom, v.state.doc.attrs.headingNumbering) };
+        },
+      }),
+    ];
+  },
+});
 
 type Attrs = Record<string, any>;
 
@@ -178,21 +206,56 @@ export const ParagraphFormat = Extension.create({
       {
         types: ['bulletList', 'orderedList'],
         attributes: {
+          // 'disc' | 'decimal-paren' | ... hoặc 'sym:❖' (ký tự tự chọn).
           listStyle: {
             default: null,
-            parseHTML: (el) => el.style.listStyleType || null,
-            renderHTML: (a) => (a.listStyle ? { style: `list-style-type:${a.listStyle}` } : {}),
+            parseHTML: (el) => {
+              const v = el.style.listStyleType;
+              if (!v) return null;
+              const m = /^"(.+?)\s*"$/.exec(v);
+              return m ? `sym:${m[1].trim()}` : v;
+            },
+            renderHTML: (a) => {
+              if (!a.listStyle) return {};
+              const s = String(a.listStyle);
+              return { style: `list-style-type:${s.startsWith('sym:') ? JSON.stringify(s.slice(4) + ' ') : s}` };
+            },
+          },
+          multilevel: {
+            default: null,
+            parseHTML: (el) => {
+              const v = el.getAttribute('data-ml');
+              return v === 'legal' || v === 'paren' || v === 'symbols' ? v : null;
+            },
+            renderHTML: (a) => (a.multilevel ? { 'data-ml': a.multilevel } : {}),
+          },
+          // Định dạng tự định nghĩa theo cấp: biến CSS --lN-pre / --lN-sty / --lN-suf (doc.css vẽ ::marker).
+          levels: {
+            default: null,
+            parseHTML: (el) => parseLevels(el.getAttribute('data-levels')),
+            renderHTML: (a) => {
+              const lv = parseLevels(a.levels);
+              if (!lv) return {};
+              const vars = lv
+                .map((d, i) =>
+                  d.style === 'bullet'
+                    ? `--l${i + 1}-pre:${JSON.stringify(d.pre)};--l${i + 1}-sty:none;--l${i + 1}-suf:""`
+                    : `--l${i + 1}-pre:${JSON.stringify(d.pre)};--l${i + 1}-sty:${d.style};--l${i + 1}-suf:${JSON.stringify(d.suf)}`,
+                )
+                .join(';');
+              // Chữ trước số dài (vd. "Chương ") thì đẩy nội dung sang phải để nhãn không lấn ra lề trái.
+              const extra = lv[0].style === 'bullet' ? 0 : lv[0].pre.length + lv[0].suf.length + Math.max(0, formatNumber(lv[0].style, 3).length - 1) - 1;
+              const pad = extra > 1 ? `;padding-left:calc(1.27cm + ${extra * 0.55}em)` : '';
+              return { 'data-levels': JSON.stringify(lv), style: vars + pad };
+            },
           },
         },
       },
       {
-        types: ['orderedList'],
+        // Đánh số đầu đề cho cả tài liệu (Danh sách nhiều cấp ▸ Điều I. / 1 Đầu đề 1 / ...).
+        types: ['doc'],
         attributes: {
-          multilevel: {
-            default: null,
-            parseHTML: (el) => (el.getAttribute('data-ml') === 'legal' ? 'legal' : null),
-            renderHTML: (a) => (a.multilevel ? { 'data-ml': a.multilevel } : {}),
-          },
+          headingNumbering: { default: null, rendered: false },
         },
       },
     ];
@@ -347,6 +410,29 @@ const TextGradient = Extension.create({
   },
 });
 
+/** Hiệu ứng ký tự của hộp thoại Phông chữ (fontFx.ts). */
+const TextFx = Extension.create({
+  name: 'textFx',
+  addGlobalAttributes() {
+    return [
+      {
+        types: ['textStyle'],
+        attributes: {
+          fx: {
+            default: null,
+            parseHTML: (el) => parseFx(el.getAttribute('data-fx')),
+            renderHTML: (a) => {
+              const fx = parseFx(a.fx);
+              if (!fx) return {};
+              return { 'data-fx': JSON.stringify(fx), ...(fx.hidden ? { 'data-hidden': '' } : {}), style: cssText(fxCss(fx)) };
+            },
+          },
+        },
+      },
+    ];
+  },
+});
+
 export function buildExtensions(layout: PageLayout, tabConfig: TabConfig) {
   return [
     StarterKit.configure({
@@ -355,6 +441,8 @@ export function buildExtensions(layout: PageLayout, tabConfig: TabConfig) {
     }),
     TextStyleKit.configure({ lineHeight: false, backgroundColor: false }),
     TextGradient,
+    TextFx,
+    HeadingNumberingView,
     Highlight.configure({ multicolor: true }),
     TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
     Subscript,

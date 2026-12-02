@@ -343,17 +343,17 @@ const PaletteGlyph = () => (
 );
 
 /** Nút mở bảng màu trong hộp thoại (ô màu + mũi tên), thay cho input type=color. */
-export function ColorButton({ value, onChange, empty = 'auto', label }: { value: string | null; onChange: (c: string | null) => void; empty?: 'auto' | 'none'; label?: ReactNode }) {
+export function ColorButton({ value, onChange, empty = 'auto', label, disabled }: { value: string | null; onChange: (c: string | null) => void; empty?: 'auto' | 'none'; label?: ReactNode; disabled?: boolean }) {
   const t = useT();
   return (
     <Dropdown
       className="cp-popup"
       trigger={(toggle, open) => (
-        <button type="button" className={`cp-button ${open ? 'open' : ''}`} onClick={toggle}>
+        <button type="button" className={`cp-button ${open ? 'open' : ''}`} disabled={disabled} onClick={toggle}>
           <span className="cp-button-sw" style={{ background: value ?? (empty === 'auto' ? '#000' : 'transparent') }} />
           <span className="cp-button-lbl">{label ?? (value ? value.toUpperCase() : t(empty === 'auto' ? 'color.auto' : 'color.none'))}</span>
-          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
-            <path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" strokeWidth="1.2" />
+          <svg className="sel-chev" width="10" height="6" viewBox="0 0 10 6" aria-hidden>
+            <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.3" />
           </svg>
         </button>
       )}
