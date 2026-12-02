@@ -33,6 +33,15 @@ export interface PrintOptions {
   pageRanges: { from: number; to: number }[];
 }
 
+export interface ContextParams {
+  x: number;
+  y: number;
+  misspelledWord: string;
+  suggestions: string[];
+  linkURL: string;
+  editFlags: { canCut: boolean; canCopy: boolean; canPaste: boolean; canSelectAll?: boolean };
+}
+
 export interface DesktopApi {
   openDialog(): Promise<string | null>;
   openImageDialog(): Promise<string | null>;
@@ -46,6 +55,12 @@ export interface DesktopApi {
   getPrinters?(): Promise<PrinterInfo[]>;
   /** Tên các họ phông chữ đã cài trên máy. */
   listFonts?(): Promise<string[]>;
+  /** Chuột phải: thông tin của Chromium (vị trí, từ sai chính tả + gợi ý, liên kết, quyền cắt/dán). */
+  onContextMenu?(cb: (p: ContextParams) => void): () => void;
+  showNativeContextMenu?(p: ContextParams): Promise<void>;
+  spellReplace?(word: string): Promise<void>;
+  spellAdd?(word: string): Promise<void>;
+  openExternal?(url: string): Promise<void>;
   printWith?(opts: PrintOptions): Promise<{ ok: boolean; reason: string }>;
   /** Mở hộp thoại cài đặt của driver máy in (chỉ Windows). */
   printerProperties?(name: string): Promise<boolean>;

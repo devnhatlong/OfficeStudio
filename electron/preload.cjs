@@ -19,6 +19,15 @@ contextBridge.exposeInMainWorld('desktop', {
   print: () => ipcRenderer.invoke('file:print'),
   getPrinters: () => ipcRenderer.invoke('print:printers'),
   listFonts: () => ipcRenderer.invoke('fonts:list'),
+  onContextMenu: (cb) => {
+    const h = (_e, p) => cb(p);
+    ipcRenderer.on('ctx:menu', h);
+    return () => ipcRenderer.removeListener('ctx:menu', h);
+  },
+  showNativeContextMenu: (p) => ipcRenderer.invoke('ctx:native', p),
+  spellReplace: (w) => ipcRenderer.invoke('spell:replace', w),
+  spellAdd: (w) => ipcRenderer.invoke('spell:add', w),
+  openExternal: (url) => ipcRenderer.invoke('shell:open', url),
   printWith: (opts) => ipcRenderer.invoke('print:run', opts),
   printerProperties: (name) => ipcRenderer.invoke('print:properties', name),
   platform: process.platform,

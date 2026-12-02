@@ -885,3 +885,35 @@ legend { color: var(--muted); padding: 0 4px; }
 
 /* Không nảy / kéo giãn khi cuộn quá đầu hoặc cuối (như Word). */
 html, body, .workspace, .clip-list, .sel-scroll, .fd-list, .combo-list, .backstage { overscroll-behavior: none; }
+
+/* ---------- Menu chuột phải (kiểu Word) ---------- */
+.cm-layer { position: fixed; inset: 0; z-index: 2050; pointer-events: none; }
+.cm-float { position: fixed; pointer-events: auto; }
+.mini-tb { display: flex; align-items: stretch; gap: 4px; padding: 5px 6px; background: #fff; border: 1px solid #a9ada9; border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14); }
+.mini-main { display: flex; flex-direction: column; gap: 4px; }
+.mini-row { display: flex; align-items: center; gap: 2px; }
+.mini-row .combo { margin-right: 2px; }
+.mini-sep { width: 1px; background: #d6d9d5; margin: 2px 2px; }
+.mini-tb .big-btn { min-width: 54px; }
+.cm-menu { width: 264px; background: #fff; border: 1px solid #a9ada9; border-radius: 6px; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.16); padding: 6px 0; font-size: 13px; color: #1f1f1f; }
+.cm-search { position: relative; margin: 0 8px 6px; }
+.cm-search input { width: 100%; height: 28px; border: 1px solid #8f9591; border-radius: 3px; padding: 0 8px 0 26px; font-size: 13px; outline: none; background: #fff; }
+.cm-search input:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.cm-search-ico { position: absolute; left: 8px; top: 7px; color: #6b706c; }
+.cm-wrap { position: relative; }
+.cm-item { display: flex; align-items: center; width: 100%; height: 30px; border: 0; background: transparent; padding: 0 10px 0 0; text-align: left; cursor: pointer; font-size: 13px; color: inherit; }
+.cm-item.active:not(:disabled), .cm-item:hover:not(:disabled) { background: #eceeeb; }
+.cm-item:disabled { color: #a3a7a3; cursor: default; }
+.cm-item:disabled .cm-ico { opacity: 0.45; }
+.cm-item.strong .cm-lbl { font-weight: 600; }
+.cm-ico { width: 40px; flex: none; display: grid; place-items: center; color: #2b2b2b; }
+.cm-lbl { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cm-hint { color: #6b706c; font-size: 12px; margin-left: 12px; }
+.cm-arrow { color: #555; margin-left: 8px; }
+.cm-sep { height: 1px; background: #dcdedb; margin: 4px 0 4px 40px; }
+.cm-sub { position: absolute; left: 100%; top: -7px; margin-left: 2px; width: 240px; }
+.cm-paste-title { display: flex; align-items: center; height: 30px; }
+.cm-paste-title b { font-weight: 700; }
+.cm-paste-icons { display: flex; gap: 4px; padding: 0 0 4px 40px; }
+.cm-paste-icons .paste-opt { width: 34px; height: 34px; }
+.cm-empty { padding: 8px 14px; color: #6b706c; }

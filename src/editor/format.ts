@@ -93,7 +93,7 @@ export function stepFont(editor: Editor, dir: 1 | -1) {
 }
 
 /** Màu vừa dùng của các nút màu (Ctrl+Alt+H dùng màu tô sáng này). */
-export const lastUsed = { highlight: '#ffff00' };
+export const lastUsed = { highlight: '#ffff00', fontColor: '#c00000' };
 
 /** Ctrl+Space: bỏ định dạng ký tự trực tiếp (giữ liên kết). */
 export function clearCharFormatting(editor: Editor) {

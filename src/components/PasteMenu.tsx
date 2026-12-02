@@ -41,7 +41,7 @@ export function PasteIcon({ variant, size = 28 }: { variant: PasteMode | 'pictur
   );
 }
 
-function useClipboard() {
+export function useClipboard() {
   const [clip, setClip] = useState<ClipboardContent | null>(null);
   useEffect(() => {
     let alive = true;

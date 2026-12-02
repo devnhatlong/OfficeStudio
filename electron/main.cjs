@@ -120,11 +120,30 @@ function createWindow() {
     if (!url.startsWith('http://127.0.0.1:5173')) e.preventDefault();
   });
 
-  // Menu chuột phải: gợi ý chính tả + Cắt/Sao chép/Dán.
+  // Menu chuột phải: giao diện tự vẽ menu kiểu Word trong vùng soạn thảo (kèm gợi ý chính tả);
+  // ở chỗ khác (ô nhập trong hộp thoại...) giao diện gọi lại 'ctx:native' để hiện menu hệ thống.
   win.webContents.on('context-menu', (_e, params) => {
+    win.webContents.send('ctx:menu', {
+      x: params.x,
+      y: params.y,
+      misspelledWord: params.misspelledWord || '',
+      suggestions: params.dictionarySuggestions || [],
+      linkURL: params.linkURL || '',
+      editFlags: params.editFlags,
+    });
+  });
+  ipcMain.removeHandler('ctx:native');
+  ipcMain.handle('ctx:native', (_e, params) => showNativeContextMenu(params));
+
+  setupTestHooks();
+}
+
+/** Menu chuột phải của hệ thống (ô nhập ngoài vùng soạn thảo). */
+function showNativeContextMenu(params) {
+  {
     const s = S();
     const items = [];
-    for (const word of params.dictionarySuggestions || []) {
+    for (const word of params.suggestions || []) {
       items.push({ label: word, click: () => win.webContents.replaceMisspelling(word) });
     }
     if (params.misspelledWord) {
@@ -145,9 +164,7 @@ function createWindow() {
       { label: s.selectAll, click: () => win.webContents.selectAll() },
     );
     Menu.buildFromTemplate(items).popup({ window: win });
-  });
-
-  setupTestHooks();
+  }
 }
 
 // Hỗ trợ kiểm thử tự động: OS_SHOT=<png> chụp màn hình rồi thoát; OS_EVAL_FILE=<js> chạy script trước khi chụp.
@@ -243,6 +260,13 @@ ipcMain.handle('dialog:unsaved', async (_e, name) => {
 
 ipcMain.handle('dialog:error', async (_e, message, detail) => {
   await dialog.showMessageBox(win, { type: 'error', title: 'OfficeStudio Writer', message, detail: detail || '' });
+});
+
+// Chính tả (menu chuột phải tự vẽ) và mở liên kết bằng trình duyệt mặc định.
+ipcMain.handle('spell:replace', (_e, word) => win.webContents.replaceMisspelling(String(word)));
+ipcMain.handle('spell:add', (_e, word) => win.webContents.session.addWordToSpellCheckerDictionary(String(word)));
+ipcMain.handle('shell:open', (_e, url) => {
+  if (/^(https?:|mailto:)/i.test(String(url))) return shell.openExternal(String(url));
 });
 
 ipcMain.handle('file:read', (_e, p) => fs.readFile(p));

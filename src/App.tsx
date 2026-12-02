@@ -15,6 +15,7 @@ import type { AppApi, BackstageView, ModalState, RibbonMode, ViewMode } from './
 import { Minimize2, MoreHorizontal } from 'lucide-react';
 import { TitleBar } from './components/TitleBar';
 import { Ribbon } from './components/Ribbon';
+import { ContextMenu } from './components/ContextMenu';
 import { Ruler, TabSelector } from './components/Ruler';
 import { VRuler } from './components/VRuler';
 import { StatusBar } from './components/StatusBar';
@@ -817,6 +818,7 @@ export default function App() {
         />
       )}
       {modal && <Dialogs modal={modal} close={() => setModal(null)} app={app} pages={pages} />}
+      <ContextMenu app={app} />
     </div>
     </I18nProvider>
   );

@@ -1,0 +1,530 @@
+// Menu chuột phải kiểu Word: thanh công cụ nhỏ (phông, cỡ, B I U, tô sáng, màu chữ, danh sách, Kiểu) ở trên
+// và menu bên dưới có ô "Tìm trong menu", gợi ý chính tả, Tùy chọn Dán, Phông chữ, Đoạn văn, Đọc to, Liên kết...
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { ChevronRight, Link as LinkIcon, Search, Table } from 'lucide-react';
+import type { AppApi } from '../appTypes';
+import { desktop, type ContextParams } from '../lib/desktop';
+import { useT, type TKey } from '../i18n';
+import { Btn, Combo, MenuBtn, SplitBtn } from './ui';
+import { ColorPicker } from './ColorPicker';
+import { HighlightMenu } from './HighlightMenu';
+import { BulletMenu, NumberingMenu } from './ListMenus';
+import { ColorIcon, StylesGrid } from './Ribbon';
+import { PasteIcon, useClipboard } from './PasteMenu';
+import {
+  BoldIcon, BulletsIcon, CopyIcon, CutIcon, FontColorGlyph, FormatPainterIcon, GrowFontIcon, HighlighterGlyph,
+  ItalicIcon, NumberingIcon, ShrinkFontIcon, UnderlineIcon,
+} from './icons';
+import { FONT_SIZES, currentFontFamily, currentFontSize, growFont, lastUsed, setFontSize } from '../editor/format';
+import { useFonts } from '../editor/fontFx';
+import { forceNextPaste, insertPlainText, pasteHtml, type PasteMode } from '../editor/paste';
+import { selectionToMarkdown } from '../lib/markdown';
+
+const keep = (e: { preventDefault(): void }) => e.preventDefault();
+
+type CItem =
+  | { kind: 'item'; id: string; label: string; icon?: ReactNode; hint?: string; disabled?: boolean; strong?: boolean; act?: () => void; sub?: CItem[] }
+  | { kind: 'sep' }
+  | { kind: 'paste' };
+
+/** Bỏ dấu tiếng Việt để tìm "dan" vẫn ra "Dán". */
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+
+// ---------- Biểu tượng nhỏ ----------
+const FontA = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+    <text x="3" y="15" fontFamily="Segoe UI, sans-serif" fontSize="16" fill="#2b2b2b">A</text>
+  </svg>
+);
+const ParagraphGlyph = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden fill="none" stroke="#2b2b2b" strokeWidth="1.1">
+    <path d="M2 4.5h14M2 8.5h8M2 12.5h8M2 16.5h14" />
+    <path d="M14.5 8v8M16.5 8v8M14.5 8h-1a2 2 0 0 0 0 4h1" />
+  </svg>
+);
+const ReadAloudGlyph = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+    <text x="1" y="15" fontFamily="Segoe UI, sans-serif" fontSize="14" fill="#2b2b2b">A</text>
+    <path d="M12 6.5a3 3 0 0 1 0 4M13.8 4.8a5.5 5.5 0 0 1 0 7.4M15.6 3a8 8 0 0 1 0 11" fill="none" stroke="#1f6fd1" strokeWidth="1.1" />
+  </svg>
+);
+const StylesGlyph = () => (
+  <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden>
+    <text x="1" y="24" fontFamily="Segoe UI, sans-serif" fontSize="24" fill="#2b2b2b">A</text>
+    <path d="M14 22c2-1 3-3 4-5l7-9 2 1.5-6 9.5c-1.5 2-3.5 3.5-7 3z" fill="#1f6fd1" />
+  </svg>
+);
+
+// ---------- Đọc to ----------
+function speak(text: string) {
+  const ss = window.speechSynthesis;
+  if (!ss) return;
+  ss.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  const vi = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i.test(text);
+  u.lang = vi ? 'vi-VN' : 'en-US';
+  const voice = ss.getVoices().find((v) => v.lang.toLowerCase().startsWith(vi ? 'vi' : 'en'));
+  if (voice) u.voice = voice;
+  ss.speak(u);
+}
+
+// ---------- Thanh công cụ nhỏ ----------
+function MiniToolbar({ app, close }: { app: AppApi; close: () => void }) {
+  const t = useT();
+  const { editor } = app;
+  const fonts = useFonts();
+  const c = () => editor.chain().focus();
+  const done = (fn: () => void) => () => {
+    fn();
+    close();
+  };
+  return (
+    <div className="mini-tb">
+      <div className="mini-main">
+        <div className="mini-row">
+          <Combo
+            width={128}
+            name="mini-font"
+            title={t('font')}
+            value={currentFontFamily(editor)}
+            options={fonts}
+            renderOption={(f) => <span style={{ fontFamily: `'${f}'` }}>{f}</span>}
+            onCommit={(f) => {
+              if (f) c().setFontFamily(f.includes(' ') ? `'${f}'` : f).run();
+              close();
+            }}
+          />
+          <Combo
+            width={52}
+            numeric
+            name="mini-size"
+            title={t('fontSize')}
+            value={String(currentFontSize(editor))}
+            options={FONT_SIZES.map(String)}
+            onCommit={(v) => {
+              if (v) setFontSize(editor, parseFloat(v.replace(',', '.')));
+              close();
+            }}
+          />
+          <Btn icon={<GrowFontIcon />} title={`${t('grow')} (Ctrl+>)`} onClick={() => growFont(editor, 1)} />
+          <Btn icon={<ShrinkFontIcon />} title={`${t('shrink')} (Ctrl+<)`} onClick={() => growFont(editor, -1)} />
+          <Btn icon={<FormatPainterIcon />} title={t('painter')} active={!!app.painter} onClick={done(app.togglePainter)} />
+        </div>
+        <div className="mini-row">
+          <Btn icon={<BoldIcon />} title={`${t('bold')} (Ctrl+B)`} active={editor.isActive('bold')} onClick={() => c().toggleBold().run()} />
+          <Btn icon={<ItalicIcon />} title={`${t('italic')} (Ctrl+I)`} active={editor.isActive('italic')} onClick={() => c().toggleItalic().run()} />
+          <Btn icon={<UnderlineIcon />} title={`${t('underline')} (Ctrl+U)`} active={editor.isActive('underline')} onClick={() => c().toggleUnderline().run()} />
+          <SplitBtn
+            className="hl-popup"
+            title={t('highlight')}
+            icon={<ColorIcon icon={<HighlighterGlyph />} color={lastUsed.highlight} />}
+            onClick={done(() => c().setHighlight({ color: lastUsed.highlight }).run())}
+            menu={(cl) => (
+              <HighlightMenu
+                current={lastUsed.highlight}
+                penActive={!!app.highlightPen}
+                onPick={(col) => {
+                  lastUsed.highlight = col;
+                  c().setHighlight({ color: col }).run();
+                  cl();
+                  close();
+                }}
+                onNone={() => {
+                  c().unsetHighlight().run();
+                  cl();
+                  close();
+                }}
+                onStop={() => {
+                  app.setHighlightPen(null);
+                  cl();
+                  close();
+                }}
+              />
+            )}
+          />
+          <SplitBtn
+            className="cp-popup"
+            title={t('fontColor')}
+            icon={<ColorIcon icon={<FontColorGlyph />} color={lastUsed.fontColor} />}
+            onClick={done(() => c().setColor(lastUsed.fontColor).run())}
+            menu={(cl) => (
+              <ColorPicker
+                empty="auto"
+                highContrast
+                current={editor.getAttributes('textStyle').color ?? null}
+                onPick={(col) => {
+                  if (col) {
+                    lastUsed.fontColor = col;
+                    c().setColor(col).run();
+                  } else c().unsetColor().run();
+                  cl();
+                  close();
+                }}
+              />
+            )}
+          />
+          <SplitBtn
+            className="lg-popup"
+            title={t('bullets')}
+            icon={<BulletsIcon />}
+            active={editor.isActive('bulletList')}
+            onClick={done(() => c().toggleBulletList().run())}
+            menu={(cl) => <BulletMenu app={app} close={() => { cl(); close(); }} />}
+          />
+          <SplitBtn
+            className="lg-popup"
+            title={t('numbering')}
+            icon={<NumberingIcon />}
+            active={editor.isActive('orderedList')}
+            onClick={done(() => c().toggleOrderedList().run())}
+            menu={(cl) => <NumberingMenu app={app} close={() => { cl(); close(); }} />}
+          />
+        </div>
+      </div>
+      <span className="mini-sep" />
+      <MenuBtn big icon={<StylesGlyph />} label={t('ctx.styles')} title={t('ctx.styles')} className="styles-popup">
+        {(cl) => <StylesGrid editor={editor} close={() => { cl(); close(); }} />}
+      </MenuBtn>
+    </div>
+  );
+}
+
+// ---------- Menu ----------
+function MenuView({ app, ctx, close }: { app: AppApi; ctx: ContextParams; close: () => void }) {
+  const t = useT();
+  const { editor } = app;
+  const clip = useClipboard();
+  const [q, setQ] = useState('');
+  const [active, setActive] = useState(-1);
+  const [openSub, setOpenSub] = useState<string | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const run = (fn: () => void) => () => {
+    close();
+    fn();
+  };
+  const edit = (cmd: 'cut' | 'copy' | 'paste') => {
+    editor.commands.focus();
+    if (desktop) desktop.edit(cmd);
+    else document.execCommand(cmd);
+  };
+  const empty = editor.state.selection.empty;
+  const inTable = editor.isActive('table');
+  const href: string = editor.getAttributes('link').href ?? ctx.linkURL ?? '';
+  const speaking = typeof window.speechSynthesis !== 'undefined' && window.speechSynthesis.speaking;
+
+  const items: CItem[] = useMemo(() => {
+    const L: CItem[] = [];
+    // Gợi ý chính tả.
+    if (ctx.misspelledWord) {
+      if (ctx.suggestions.length)
+        ctx.suggestions.slice(0, 6).forEach((w, i) =>
+          L.push({ kind: 'item', id: `sug${i}`, label: w, strong: true, act: run(() => void desktop?.spellReplace?.(w)) }),
+        );
+      else L.push({ kind: 'item', id: 'nosug', label: t('ctx.noSuggestions'), disabled: true });
+      L.push({ kind: 'item', id: 'addDict', label: t('ctx.addDict'), act: run(() => void desktop?.spellAdd?.(ctx.misspelledWord)) });
+      L.push({ kind: 'sep' });
+    }
+    L.push({ kind: 'item', id: 'cut', label: t('ctx.cut'), icon: <CutIcon size={18} />, hint: 'Ctrl+X', disabled: empty, act: run(() => edit('cut')) });
+    L.push({ kind: 'item', id: 'copy', label: t('ctx.copy'), icon: <CopyIcon size={18} />, hint: 'Ctrl+C', disabled: empty, act: run(() => edit('copy')) });
+    L.push({
+      kind: 'item',
+      id: 'copyMd',
+      label: t('ctx.copyMd'),
+      disabled: empty,
+      act: run(() => void navigator.clipboard.writeText(selectionToMarkdown(editor))),
+    });
+    L.push({ kind: 'paste' });
+    L.push({ kind: 'sep' });
+    L.push({ kind: 'item', id: 'font', label: t('ctx.font'), icon: <FontA />, hint: 'Ctrl+D', act: run(() => app.openModal({ kind: 'font' })) });
+    L.push({ kind: 'item', id: 'para', label: t('ctx.paragraph'), icon: <ParagraphGlyph />, act: run(() => app.openModal({ kind: 'paragraph' })) });
+    if (inTable) {
+      const tc = () => editor.chain().focus();
+      L.push({ kind: 'sep' });
+      L.push({
+        kind: 'item',
+        id: 'tblInsert',
+        label: t('ctx.insert'),
+        icon: <Table size={16} />,
+        sub: [
+          { kind: 'item', id: 'colL', label: t('ctx.insColLeft'), act: run(() => tc().addColumnBefore().run()) },
+          { kind: 'item', id: 'colR', label: t('ctx.insColRight'), act: run(() => tc().addColumnAfter().run()) },
+          { kind: 'item', id: 'rowA', label: t('ctx.insRowAbove'), act: run(() => tc().addRowBefore().run()) },
+          { kind: 'item', id: 'rowB', label: t('ctx.insRowBelow'), act: run(() => tc().addRowAfter().run()) },
+        ],
+      });
+      L.push({
+        kind: 'item',
+        id: 'tblDelete',
+        label: t('ctx.delete'),
+        sub: [
+          { kind: 'item', id: 'delRow', label: t('ctx.delRow'), act: run(() => tc().deleteRow().run()) },
+          { kind: 'item', id: 'delCol', label: t('ctx.delCol'), act: run(() => tc().deleteColumn().run()) },
+          { kind: 'item', id: 'delTbl', label: t('ctx.delTable'), act: run(() => tc().deleteTable().run()) },
+        ],
+      });
+      if (editor.can().mergeCells()) L.push({ kind: 'item', id: 'merge', label: t('ctx.merge'), act: run(() => tc().mergeCells().run()) });
+      if (editor.can().splitCell()) L.push({ kind: 'item', id: 'split', label: t('ctx.split'), act: run(() => tc().splitCell().run()) });
+    }
+    L.push({ kind: 'sep' });
+    L.push({
+      kind: 'item',
+      id: 'read',
+      label: t(speaking ? 'ctx.stopReading' : 'ctx.readAloud'),
+      icon: <ReadAloudGlyph />,
+      disabled: typeof window.speechSynthesis === 'undefined',
+      act: run(() => {
+        if (speaking) return window.speechSynthesis.cancel();
+        const { from, to } = editor.state.selection;
+        // Không chọn gì: đọc từ con trỏ tới hết tài liệu (như Word).
+        speak(empty ? editor.state.doc.textBetween(from, editor.state.doc.content.size, '\n', ' ') : editor.state.doc.textBetween(from, to, '\n', ' '));
+      }),
+    });
+    L.push({ kind: 'sep' });
+    if (href) {
+      L.push({
+        kind: 'item',
+        id: 'link',
+        label: t('ctx.link'),
+        icon: <LinkIcon size={16} />,
+        sub: [
+          { kind: 'item', id: 'editLink', label: t('ctx.editLink'), act: run(() => app.openModal({ kind: 'link' })) },
+          { kind: 'item', id: 'openLink', label: t('ctx.openLink'), act: run(() => void (desktop?.openExternal ? desktop.openExternal(href) : window.open(href))) },
+          { kind: 'item', id: 'copyLink', label: t('ctx.copyLink'), act: run(() => void navigator.clipboard.writeText(href)) },
+          { kind: 'item', id: 'rmLink', label: t('ctx.removeLink'), act: run(() => editor.chain().focus().extendMarkRange('link').unsetLink().run()) },
+        ],
+      });
+    } else L.push({ kind: 'item', id: 'link', label: t('ctx.insertLink'), icon: <LinkIcon size={16} />, hint: 'Ctrl+K', act: run(() => app.openModal({ kind: 'link' })) });
+    return L;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctx, empty, inTable, href, speaking, t]);
+
+  // Tùy chọn Dán (theo nội dung bộ nhớ tạm).
+  const pasteOpts: { id: string; icon: PasteMode | 'picture'; tip: TKey; act: () => void }[] = [];
+  if (clip) {
+    if (clip.html) {
+      pasteOpts.push({ id: 'keep', icon: 'keep', tip: 'paste.keep', act: () => { editor.commands.focus(); forceNextPaste('keep'); edit('paste'); } });
+      pasteOpts.push({ id: 'merge', icon: 'merge', tip: 'paste.merge', act: () => pasteHtml(editor, clip.html, clip.text, 'merge') });
+    } else if (clip.image) pasteOpts.push({ id: 'picture', icon: 'picture', tip: 'paste.picture', act: () => editor.chain().focus().setImage({ src: clip.image! }).run() });
+    if (clip.text) pasteOpts.push({ id: 'text', icon: 'text', tip: 'paste.text', act: () => insertPlainText(editor, clip.text) });
+  }
+
+  // Kết quả tìm: danh sách phẳng các lệnh khớp (kể cả trong menu con).
+  const flat: CItem[] = useMemo(() => {
+    if (!q.trim()) return items;
+    const f = fold(q.trim());
+    const out: CItem[] = [];
+    const walk = (list: CItem[], prefix = '') => {
+      for (const it of list) {
+        if (it.kind !== 'item') continue;
+        if (it.sub) walk(it.sub, `${it.label} › `);
+        else if (fold(it.label).includes(f) || fold(prefix).includes(f)) out.push({ ...it, label: prefix + it.label });
+      }
+    };
+    walk(items);
+    if (fold(t('ctx.pasteOptions')).includes(f) || fold('paste dan').includes(f))
+      pasteOpts.forEach((p) => out.push({ kind: 'item', id: `p-${p.id}`, label: t(p.tip), icon: <PasteIcon variant={p.icon} size={18} />, act: run(p.act) }));
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, items, clip]);
+  const actionable = flat.filter((i): i is Extract<CItem, { kind: 'item' }> => i.kind === 'item' && !i.disabled);
+
+  useEffect(() => {
+    searchRef.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => setActive(-1), [q]);
+
+  const onKey = (e: RKeyboardEvent) => {
+    const cur = actionable[active];
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const n = actionable.length;
+      if (!n) return;
+      setActive((a) => (a < 0 ? (e.key === 'ArrowDown' ? 0 : n - 1) : (a + (e.key === 'ArrowDown' ? 1 : n - 1)) % n));
+      setOpenSub(null);
+    } else if (e.key === 'Enter' && cur) {
+      e.preventDefault();
+      if (cur.sub) setOpenSub(cur.id);
+      else cur.act?.();
+    } else if (e.key === 'ArrowRight' && cur?.sub) {
+      e.preventDefault();
+      setOpenSub(cur.id);
+    } else if (e.key === 'ArrowLeft' && openSub) {
+      e.preventDefault();
+      setOpenSub(null);
+    }
+  };
+
+  const row = (it: Extract<CItem, { kind: 'item' }>) => {
+    const isActive = actionable[active]?.id === it.id;
+    return (
+      <div
+        key={it.id}
+        className="cm-wrap"
+        onMouseEnter={() => {
+          if (!it.disabled) setActive(actionable.findIndex((a) => a.id === it.id));
+          setOpenSub(it.sub ? it.id : null);
+        }}
+      >
+        <button
+          type="button"
+          role="menuitem"
+          className={`cm-item ${isActive ? 'active' : ''} ${it.strong ? 'strong' : ''}`}
+          disabled={it.disabled}
+          onMouseDown={keep}
+          onClick={() => (it.sub ? setOpenSub(it.id) : it.act?.())}
+        >
+          <span className="cm-ico">{it.icon}</span>
+          <span className="cm-lbl">{it.label}</span>
+          {it.hint && <span className="cm-hint">{it.hint}</span>}
+          {it.sub && <ChevronRight size={14} className="cm-arrow" />}
+        </button>
+        {it.sub && openSub === it.id && (
+          <div className="cm-menu cm-sub" role="menu">
+            {it.sub.map((s) => (s.kind === 'item' ? row(s) : null))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="cm-menu" role="menu" onKeyDown={onKey}>
+      <div className="cm-search">
+        <Search size={14} className="cm-search-ico" />
+        <input ref={searchRef} placeholder={t('ctx.search')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('ctx.search')} />
+      </div>
+      {q.trim() && !flat.length && <div className="cm-empty">{t('ctx.noResults')}</div>}
+      {flat.map((it, i) =>
+        it.kind === 'sep' ? (
+          i > 0 && flat[i - 1].kind !== 'sep' ? <div key={`s${i}`} className="cm-sep" /> : null
+        ) : it.kind === 'paste' ? (
+          <div key="paste" className="cm-paste">
+            <div className="cm-paste-title">
+              <span className="cm-ico">
+                <PasteIcon variant="keep" size={20} />
+              </span>
+              <b>{t('ctx.pasteOptions')}</b>
+            </div>
+            <div className="cm-paste-icons">
+              {clip === null ? (
+                <span className="muted small">…</span>
+              ) : pasteOpts.length ? (
+                pasteOpts.map((p) => (
+                  <button key={p.id} type="button" className="paste-opt" title={t(p.tip)} onMouseDown={keep} onClick={run(p.act)}>
+                    <PasteIcon variant={p.icon} size={24} />
+                  </button>
+                ))
+              ) : (
+                <span className="muted small">{t('paste.empty')}</span>
+              )}
+            </div>
+          </div>
+        ) : (
+          row(it)
+        ),
+      )}
+    </div>
+  );
+}
+
+/** Gắn vào App: nghe sự kiện chuột phải và vẽ menu khi bấm trong vùng soạn thảo. */
+export function ContextMenu({ app }: { app: AppApi }) {
+  const [ctx, setCtx] = useState<ContextParams | null>(null);
+  const inEditor = useRef(false);
+  const tbRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ tb: { left: number; top: number }; menu: { left: number; top: number } } | null>(null);
+  const close = () => {
+    setCtx(null);
+    setPos(null);
+  };
+
+  useEffect(() => {
+    // Sự kiện contextmenu của trang tới trước sự kiện của Electron: ghi lại là bấm trong vùng soạn thảo hay không.
+    const onDom = (e: MouseEvent) => {
+      const el = e.target as HTMLElement;
+      inEditor.current = !!el.closest?.('.ProseMirror');
+      if (!desktop?.onContextMenu && inEditor.current) {
+        e.preventDefault();
+        setCtx({ x: e.clientX, y: e.clientY, misspelledWord: '', suggestions: [], linkURL: '', editFlags: { canCut: true, canCopy: true, canPaste: true } });
+      }
+    };
+    window.addEventListener('contextmenu', onDom, true);
+    const off = desktop?.onContextMenu?.((p) => {
+      if (inEditor.current) setCtx(p);
+      else void desktop?.showNativeContextMenu?.(p);
+    });
+    return () => {
+      window.removeEventListener('contextmenu', onDom, true);
+      off?.();
+    };
+  }, []);
+
+  // Đặt vị trí: thanh công cụ ở trên điểm bấm, menu ở dưới; lật lại khi chạm mép cửa sổ.
+  useLayoutEffect(() => {
+    if (!ctx) return;
+    const tb = tbRef.current?.getBoundingClientRect();
+    const mn = menuRef.current?.getBoundingClientRect();
+    if (!tb || !mn) return;
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const gap = 6;
+    let menuTop = ctx.y + 2;
+    let tbTop = ctx.y - tb.height - gap;
+    if (tbTop < 4) {
+      tbTop = ctx.y + 2;
+      menuTop = tbTop + tb.height + gap;
+    }
+    if (menuTop + mn.height > H - 4) menuTop = Math.max(4, H - 4 - mn.height);
+    const left = Math.max(4, Math.min(ctx.x + 2, W - 4 - Math.max(mn.width, tb.width)));
+    setPos({ tb: { left, top: tbTop }, menu: { left, top: menuTop } });
+  }, [ctx]);
+
+  // Đóng khi bấm ra ngoài, cuộn, đổi cửa sổ, Esc.
+  useEffect(() => {
+    if (!ctx) return;
+    const down = (e: MouseEvent) => {
+      const el = e.target as HTMLElement;
+      if (tbRef.current?.contains(el) || menuRef.current?.contains(el) || el.closest?.('.popup')) return;
+      close();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('.popup')) {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+        app.editor.commands.focus();
+      }
+    };
+    const wheel = (e: WheelEvent) => {
+      const el = e.target as HTMLElement;
+      if (!menuRef.current?.contains(el) && !tbRef.current?.contains(el) && !el.closest?.('.popup')) close();
+    };
+    document.addEventListener('mousedown', down, true);
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('wheel', wheel, { passive: true });
+    window.addEventListener('blur', close);
+    window.addEventListener('resize', close);
+    return () => {
+      document.removeEventListener('mousedown', down, true);
+      window.removeEventListener('keydown', key, true);
+      window.removeEventListener('wheel', wheel);
+      window.removeEventListener('blur', close);
+      window.removeEventListener('resize', close);
+    };
+  }, [ctx, app]);
+
+  if (!ctx) return null;
+  return createPortal(
+    <div className="cm-layer">
+      <div ref={tbRef} className="cm-float" style={pos ? pos.tb : { left: -9999, top: -9999 }}>
+        <MiniToolbar app={app} close={close} />
+      </div>
+      <div ref={menuRef} className="cm-float" style={pos ? pos.menu : { left: -9999, top: -9999 }}>
+        <MenuView app={app} ctx={ctx} close={close} />
+      </div>
+    </div>,
+    document.body,
+  );
+}

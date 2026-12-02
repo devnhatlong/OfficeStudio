@@ -187,7 +187,11 @@ function HomeTab({ app }: { app: AppApi }) {
   const { editor } = app;
   const t = useT();
   const c = () => editor.chain().focus();
-  const [fontColor, setFontColor] = useState('#c00000');
+  const [fontColor, setFontColorState] = useState(lastUsed.fontColor);
+  const setFontColor = (col: string) => {
+    lastUsed.fontColor = col;
+    setFontColorState(col);
+  };
   const [hlColor, setHlColorState] = useState(lastUsed.highlight);
   const setHlColor = (col: string) => {
     lastUsed.highlight = col;
@@ -441,12 +445,34 @@ function HomeTab({ app }: { app: AppApi }) {
   );
 }
 
-function ColorIcon({ icon, color }: { icon: ReactNode; color: string }) {
+export function ColorIcon({ icon, color }: { icon: ReactNode; color: string }) {
   return (
     <span className="color-icon">
       {icon}
       <span className="color-bar" style={{ background: color }} />
     </span>
+  );
+}
+
+/** Lưới các Kiểu (dùng cho nút "Kiểu" của thanh công cụ nhỏ khi chuột phải). */
+export function StylesGrid({ editor, close }: { editor: Editor; close: () => void }) {
+  const t = useT();
+  const cur = currentStyle(editor);
+  return (
+    <>
+      <div className="styles-grid">
+        {STYLES.map((s) => {
+          const label = t(`style.${s.id}` as TKey);
+          return (
+            <button key={s.id} type="button" className={`style-item ${cur === s.id ? 'active' : ''}`} title={label} onMouseDown={(e) => e.preventDefault()} onClick={() => { applyStyle(editor, s.id); close(); }}>
+              <span style={s.preview}>{label}</span>
+            </button>
+          );
+        })}
+      </div>
+      <MenuSep />
+      <MenuItem icon={<RemoveFormatting size={I} />} label={t('clearFormat.short')} onClick={() => { editor.chain().focus().unsetAllMarks().clearNodes().setParagraphStyle(null).run(); close(); }} />
+    </>
   );
 }
 
