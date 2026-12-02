@@ -1,6 +1,6 @@
 // Màn hình "Tệp": Trang chủ, Mới, Mở, Thông tin, Lưu, In, Xuất PDF, Tùy chọn.
-import type { ReactNode } from 'react';
-import { ArrowLeft, FileDown, FilePlus, FileText, FolderOpen, House, Info, LogOut, Printer, Save, Settings } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { ArrowLeft, ChevronDown, CirclePlus, FileDown, FolderOpen, House, Info, Printer, Save, SquarePen, SquareX, Settings } from 'lucide-react';
 import type { AppApi, BackstageView } from '../appTypes';
 import { getTemplates, type Template } from '../templates';
 import { baseName } from '../lib/files';
@@ -8,6 +8,7 @@ import { desktop } from '../lib/desktop';
 import { pageSizeCm, paperLabel } from '../lib/page';
 import { LANGS, fmtNum, useI18n } from '../i18n';
 import { PrintView } from './PrintView';
+import { FileList } from './FileList';
 
 interface Props {
   app: AppApi;
@@ -29,20 +30,24 @@ export function Backstage({ app, view, setView, close, recent, docPath, docName,
     close();
     await fn();
   };
-  const nav: { id: BackstageView | 'save' | 'saveas'; label: string; icon: ReactNode; action?: () => void }[] = [
+  const [showNew, setShowNew] = useState(true);
+  type NavItem = { id: BackstageView | 'save' | 'saveas' | 'close'; label: string; icon: ReactNode; action?: () => void } | 'sep';
+  const nav: NavItem[] = [
     { id: 'home', label: t('bs.home'), icon: <House size={18} /> },
-    { id: 'new', label: t('bs.new'), icon: <FilePlus size={18} /> },
+    { id: 'new', label: t('bs.new'), icon: <CirclePlus size={18} /> },
     { id: 'open', label: t('bs.open'), icon: <FolderOpen size={18} /> },
+    'sep',
     { id: 'info', label: t('bs.info'), icon: <Info size={18} /> },
     { id: 'save', label: t('bs.save'), icon: <Save size={18} />, action: run(app.save) },
-    { id: 'saveas', label: t('bs.saveAs'), icon: <Save size={18} />, action: run(app.saveAs) },
+    { id: 'saveas', label: t('bs.saveAs'), icon: <SquarePen size={18} />, action: run(app.saveAs) },
     { id: 'print', label: t('bs.print'), icon: <Printer size={18} /> },
     { id: 'export', label: t('bs.export'), icon: <FileDown size={18} /> },
+    { id: 'close', label: t('bs.close'), icon: <SquareX size={18} />, action: () => window.close() },
   ];
 
   const templates = getTemplates(lang, t);
-  const templateGrid = (list: Template[]) => (
-    <div className="tpl-grid">
+  const templateGrid = (list: Template[], row = false) => (
+    <div className={`tpl-grid ${row ? 'row' : ''}`}>
       {list.map((tp) => (
         <button key={tp.id} type="button" className="tpl" onClick={run(() => app.newDoc(tp.html))}>
           <div className="tpl-thumb">
@@ -54,20 +59,7 @@ export function Backstage({ app, view, setView, close, recent, docPath, docName,
     </div>
   );
 
-  const recentList = (
-    <div className="recent">
-      {recent.length === 0 && <div className="muted">{t('bs.noRecent')}</div>}
-      {recent.map((p) => (
-        <button key={p} type="button" className="recent-item" onClick={run(() => app.openDoc(p))} title={p}>
-          <FileText size={22} className="recent-icon" />
-          <span>
-            <b>{baseName(p)}</b>
-            <small>{p}</small>
-          </span>
-        </button>
-      ))}
-    </div>
-  );
+  const recentList = (limit?: number, onMore?: () => void) => <FileList files={recent} onOpen={(p) => void run(() => app.openDoc(p))()} limit={limit} onMore={onMore} />;
 
   const size = pageSizeCm(app.page);
   const cc = app.editor.storage.characterCount;
@@ -79,20 +71,20 @@ export function Backstage({ app, view, setView, close, recent, docPath, docName,
         <button type="button" className="bs-back" onClick={close} title={t('bs.back')}>
           <ArrowLeft size={20} />
         </button>
-        {nav.map((n) => (
-          <button key={n.id} type="button" className={`bs-link ${view === n.id ? 'active' : ''}`} onClick={n.action ?? (() => setView(n.id as BackstageView))}>
-            {n.icon}
-            {n.label}
-          </button>
-        ))}
+        {nav.map((n, i) =>
+          n === 'sep' ? (
+            <span key={`sep${i}`} className="bs-sep" />
+          ) : (
+            <button key={n.id} type="button" className={`bs-link ${view === n.id ? 'active' : ''}`} onClick={n.action ?? (() => setView(n.id as BackstageView))}>
+              {n.icon}
+              {n.label}
+            </button>
+          ),
+        )}
         <span className="flex" />
         <button type="button" className={`bs-link ${view === 'options' ? 'active' : ''}`} onClick={() => setView('options')}>
           <Settings size={18} />
           {t('bs.options')}
-        </button>
-        <button type="button" className="bs-link" onClick={() => window.close()}>
-          <LogOut size={18} />
-          {t('bs.close')}
         </button>
       </nav>
       {view === 'print' ? (
@@ -102,13 +94,19 @@ export function Backstage({ app, view, setView, close, recent, docPath, docName,
       ) : (
       <section className="bs-content">
         {view === 'home' && (
-          <>
-            <h1>{t('bs.hello')}</h1>
-            <h3>{t('bs.createNew')}</h3>
-            {templateGrid(templates)}
-            <h3>{t('bs.recent')}</h3>
-            {recentList}
-          </>
+          <div className="bs-home">
+            <div className="bs-home-head">
+              <button type="button" className="bs-collapse" aria-expanded={showNew} onClick={() => setShowNew(!showNew)}>
+                <ChevronDown size={16} className={showNew ? '' : 'closed'} />
+                <span>{t('bs.new')}</span>
+              </button>
+              <button type="button" className="bs-more" onClick={() => setView('new')}>
+                {t('bs.moreTemplates')} <span aria-hidden>→</span>
+              </button>
+            </div>
+            {showNew && templateGrid(templates.slice(0, 8), true)}
+            {recentList(10, () => setView('open'))}
+          </div>
         )}
         {view === 'new' && (
           <>
@@ -124,7 +122,7 @@ export function Backstage({ app, view, setView, close, recent, docPath, docName,
             </button>
             <p className="muted">{t('bs.supported')}</p>
             <h3>{t('bs.recentDocs')}</h3>
-            {recentList}
+            {recentList()}
           </>
         )}
         {view === 'info' && (

@@ -269,6 +269,24 @@ ipcMain.handle('shell:open', (_e, url) => {
   if (/^(https?:|mailto:)/i.test(String(url))) return shell.openExternal(String(url));
 });
 
+// Màn hình Trang chủ (Tệp): ngày sửa đổi của các tệp gần đây và các thư mục quen thuộc để rút gọn đường dẫn.
+ipcMain.handle('file:stats', (_e, paths) =>
+  Promise.all(
+    (Array.isArray(paths) ? paths : []).map((p) =>
+      fs.stat(String(p)).then(
+        (s) => ({ path: p, mtime: s.mtimeMs }),
+        () => ({ path: p, mtime: null }),
+      ),
+    ),
+  ),
+);
+ipcMain.handle('app:paths', () => ({
+  home: app.getPath('home'),
+  desktop: app.getPath('desktop'),
+  documents: app.getPath('documents'),
+  downloads: app.getPath('downloads'),
+}));
+
 ipcMain.handle('file:read', (_e, p) => fs.readFile(p));
 ipcMain.handle('file:write', (_e, p, data) => fs.writeFile(p, typeof data === 'string' ? data : Buffer.from(data)));
 

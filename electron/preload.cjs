@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('desktop', {
   print: () => ipcRenderer.invoke('file:print'),
   getPrinters: () => ipcRenderer.invoke('print:printers'),
   listFonts: () => ipcRenderer.invoke('fonts:list'),
+  fileStats: (paths) => ipcRenderer.invoke('file:stats', paths),
+  appPaths: () => ipcRenderer.invoke('app:paths'),
   onContextMenu: (cb) => {
     const h = (_e, p) => cb(p);
     ipcRenderer.on('ctx:menu', h);

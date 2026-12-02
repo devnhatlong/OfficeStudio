@@ -55,6 +55,10 @@ export interface DesktopApi {
   getPrinters?(): Promise<PrinterInfo[]>;
   /** Tên các họ phông chữ đã cài trên máy. */
   listFonts?(): Promise<string[]>;
+  /** Ngày sửa đổi (ms) của các tệp; null nếu tệp không còn. */
+  fileStats?(paths: string[]): Promise<{ path: string; mtime: number | null }[]>;
+  /** Các thư mục quen thuộc của người dùng. */
+  appPaths?(): Promise<{ home: string; desktop: string; documents: string; downloads: string }>;
   /** Chuột phải: thông tin của Chromium (vị trí, từ sai chính tả + gợi ý, liên kết, quyền cắt/dán). */
   onContextMenu?(cb: (p: ContextParams) => void): () => void;
   showNativeContextMenu?(p: ContextParams): Promise<void>;
