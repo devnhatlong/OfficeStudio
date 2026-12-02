@@ -283,7 +283,8 @@ input, select { font: inherit; color: inherit; }
 .doc-area { flex: 1 1 auto; position: relative; min-height: 0; display: flex; }
 .workspace { flex: 1; overflow: auto; background: var(--workspace); padding-bottom: 40px; }
 .workspace.web-layout { background: #fff; padding: 0; }
-.ruler-wrap { position: sticky; top: 0; z-index: 5; background: var(--workspace); display: flex; justify-content: center; padding: 4px 24px 6px; min-width: fit-content; }
+/* Dải thước ngang chạy hết chiều ngang, có đường phân cách bên dưới (như Word). Cao 29px = 3 + 22 + 3 + 1. */
+.ruler-wrap { position: sticky; top: 0; z-index: 5; background: var(--workspace); display: flex; justify-content: center; align-items: center; height: 29px; padding: 0 24px; min-width: fit-content; border-bottom: 1px solid #d3d6d2; }
 .ruler { position: relative; height: 20px; background: #fff; border: 1px solid #cfd2ce; border-radius: 2px; overflow: visible; user-select: none; }
 .ruler-margin { position: absolute; top: 0; bottom: 0; background: #d9dcd8; }
 .r-tick { position: absolute; bottom: 7px; width: 1px; background: #7b807c; height: 3px; }
@@ -297,11 +298,40 @@ input, select { font: inherit; color: inherit; }
 .r-first { top: -1px; }
 .r-hanging, .r-right { top: 11px; }
 .r-leftbox { top: 19px; }
+/* Tab stop trên thước */
+.ruler-wrap { position: sticky; }
+/* Ô chọn loại tab: ở góc giao nhau của thước ngang và thước dọc, không khung (như Word) */
+/* Ô góc (chọn loại tab): cao bằng dải thước ngang, cũng có đường phân cách bên dưới. */
+.vruler-corner { position: absolute; top: 0; left: 0; right: 0; height: 29px; border-bottom: 1px solid #d3d6d2; display: grid; place-items: center; }
+.tab-selector { width: 18px; height: 18px; border: 1px solid transparent; border-radius: 2px; background: transparent; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.tab-selector:hover { border-color: #b9bdb9; background: #fff; }
+.ruler { cursor: default; }
+.r-tab { position: absolute; bottom: 1px; transform: translateX(-1px); line-height: 0; z-index: 2; cursor: ew-resize; padding: 2px 1px 0; }
+.r-tab svg { display: block; }
+.r-tab.removing { width: 9px; height: 9px; border: 1px dashed #c42b1c; transform: translateX(-4px); pointer-events: none; }
+.r-deftab { position: absolute; bottom: -3px; width: 1px; height: 3px; background: #9aa09c; pointer-events: none; }
+/* Hộp thoại Tabs */
+.tabs-top { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.tabs-col { display: flex; flex-direction: column; gap: 4px; }
+.tabs-pos { height: 26px; border: 1px solid #b9bdb9; border-radius: 3px; padding: 0 6px; outline: none; }
+.tabs-pos:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.tabs-list { border: 1px solid #b9bdb9; border-top: 0; height: 120px; overflow-y: auto; display: flex; flex-direction: column; padding: 2px; }
+.tabs-list button { border: 0; background: transparent; text-align: left; padding: 3px 6px; cursor: pointer; }
+.tabs-list button:hover { background: var(--accent-hover); }
+.tabs-list button.checked { background: var(--accent); color: #fff; }
+.tabs-cleared-label { margin-top: 10px; }
+.tabs-cleared { min-height: 20px; color: var(--muted); word-break: break-word; }
+.tabs-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-left: 14px; }
+.tabs-radio { margin: 0; }
+.tabs-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.tabs-buttons .btn-secondary { min-width: 100px; }
+
 .ruler-guide { position: fixed; bottom: 26px; width: 0; border-left: 1px dashed #3c423e; z-index: 40; pointer-events: none; }
 
 /* Thước dọc: cột bên trái vùng làm việc, bắt đầu dưới thước ngang */
-.vruler-col { flex: none; width: 22px; position: relative; background: var(--workspace); }
-.vruler-clip { position: absolute; inset: 32px 0 0 0; overflow: hidden; }
+/* Cột thước dọc có đường phân cách bên phải, chạy hết chiều cao (như Word). */
+.vruler-col { flex: none; width: 22px; position: relative; background: var(--workspace); border-right: 1px solid #d3d6d2; }
+.vruler-clip { position: absolute; inset: 29px 0 0 0; overflow: hidden; }
 .vruler { position: absolute; left: 3px; width: 16px; background: #fff; border: 1px solid #cfd2ce; border-radius: 2px; user-select: none; }
 .vruler-margin { position: absolute; left: 0; right: 0; background: #d9dcd8; }
 .vr-tick { position: absolute; left: 6px; height: 1px; width: 3px; background: #7b807c; }
@@ -311,14 +341,15 @@ input, select { font: inherit; color: inherit; }
 .vr-handle:hover { background: rgba(15, 110, 99, 0.25); }
 
 .page-outer { margin: 16px auto 0; position: relative; }
-.ruler-wrap + .page-outer { margin-top: 10px; }
+.ruler-wrap + .page-outer { margin-top: 6px; }
 .page-stack { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 .sheet { position: absolute; left: 0; right: 0; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.12); }
-.crop { position: absolute; width: 22px; height: 22px; border-color: #bcc0bc; border-style: solid; border-width: 0; pointer-events: none; }
-.crop.tl { transform: translate(-100%, -100%); border-right-width: 1px; border-bottom-width: 1px; }
-.crop.tr { transform: translate(100%, -100%); border-left-width: 1px; border-bottom-width: 1px; }
-.crop.bl { transform: translate(-100%, 100%); border-right-width: 1px; border-top-width: 1px; }
-.crop.br { transform: translate(100%, 100%); border-left-width: 1px; border-top-width: 1px; }
+/* Dấu góc lề: luôn mảnh đúng 1 điểm ảnh màn hình (--hair tính theo zoom và tỉ lệ màn hình, xem App.tsx). */
+.crop { position: absolute; width: 22px; height: 22px; border-color: #c6c9c5; border-style: solid; border-width: 0; pointer-events: none; }
+.crop.tl { transform: translate(-100%, -100%); border-right-width: var(--hair, 1px); border-bottom-width: var(--hair, 1px); }
+.crop.tr { transform: translate(100%, -100%); border-left-width: var(--hair, 1px); border-bottom-width: var(--hair, 1px); }
+.crop.bl { transform: translate(-100%, 100%); border-right-width: var(--hair, 1px); border-top-width: var(--hair, 1px); }
+.crop.br { transform: translate(100%, 100%); border-left-width: var(--hair, 1px); border-top-width: var(--hair, 1px); }
 .page-content { position: relative; }
 .page-content .ProseMirror { padding: var(--pm-padding); min-height: var(--pm-min-height); box-sizing: border-box; }
 .web-page { max-width: 1100px; margin: 0 auto; padding: 24px 48px; }

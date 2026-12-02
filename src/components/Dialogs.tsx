@@ -4,6 +4,7 @@ import type { AppApi, ModalState } from '../appTypes';
 import { Modal, SpinField } from './ui';
 import { PageSetupDialog } from './PageSetupDialog';
 import { PasteDefaultsDialog, PasteSpecialDialog } from './PasteMenu';
+import { TabsDialog } from './TabsDialog';
 import { AppLogo } from './TitleBar';
 import { ParagraphDialog } from './ParagraphDialog';
 import { FONTS, FONT_SIZES, currentFontFamily, currentFontSize, setFontSize } from '../editor/format';
@@ -67,6 +68,8 @@ export function Dialogs(props: Props) {
       return <PasteSpecialDialog editor={props.app.editor} close={props.close} />;
     case 'pasteDefaults':
       return <PasteDefaultsDialog close={props.close} />;
+    case 'tabs':
+      return <TabsDialog app={props.app} close={props.close} />;
   }
 }
 
@@ -175,7 +178,7 @@ function ZoomDialog({ app, close }: Props) {
 }
 
 function ParagraphDialogHost({ app, close }: Props) {
-  return <ParagraphDialog editor={app.editor} close={close} onSetDefault={app.setParaDefaults} />;
+  return <ParagraphDialog editor={app.editor} close={close} onSetDefault={app.setParaDefaults} onTabs={() => app.openModal({ kind: 'tabs' })} />;
 }
 
 function FontDialog({ app, close }: Props) {

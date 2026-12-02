@@ -39,6 +39,28 @@ export interface LoadedDoc {
   warnings: string[];
 }
 
+/**
+ * Chuẩn hoá HTML trước khi nạp với preserveWhitespace: giữ ký tự Tab trong chữ (mặc định HTML gộp Tab
+ * thành dấu cách), bỏ khoảng trắng thừa giữa các thẻ khối và đổi xuống dòng của mã nguồn thành dấu cách.
+ */
+export function normalizeHtmlWhitespace(html: string) {
+  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  const BLOCK_PARENTS = new Set(['BODY', 'DIV', 'UL', 'OL', 'TABLE', 'TBODY', 'THEAD', 'TFOOT', 'TR', 'BLOCKQUOTE', 'SECTION', 'ARTICLE', 'COLGROUP']);
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  const remove: Text[] = [];
+  for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
+    const parent = n.parentElement;
+    if (!parent || parent.closest('pre')) continue;
+    if (!/[^ \t\r\n\f]/.test(n.data) && (BLOCK_PARENTS.has(parent.tagName) || (parent.tagName === 'LI' && parent.firstElementChild))) {
+      remove.push(n);
+      continue;
+    }
+    n.data = n.data.replace(/[\r\n]+[ ]*/g, ' ');
+  }
+  remove.forEach((n) => n.remove());
+  return doc.body.innerHTML;
+}
+
 /** Nội dung tệp -> dữ liệu để nạp vào trình soạn thảo. */
 export async function fileToHtml(path: string, bytes: Uint8Array): Promise<LoadedDoc> {
   const ext = extOf(path);

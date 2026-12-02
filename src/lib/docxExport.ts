@@ -17,6 +17,8 @@ import {
   Table,
   TableCell,
   TableRow,
+  LeaderType,
+  TabStopType,
   TextRun,
   VerticalAlignSection,
   WidthType,
@@ -187,6 +189,16 @@ function paragraphProps(attrs: Record<string, any> = {}) {
   if (attrs.pageBreakBefore) p.pageBreakBefore = true;
   if (attrs.widowControl === false) p.widowControl = false;
   if (attrs.outlineLevel) p.outlineLevel = attrs.outlineLevel - 1;
+  // Tab stop (vị trí tính từ lề trái trang, giống Word).
+  if (Array.isArray(attrs.tabs) && attrs.tabs.length) {
+    const type = { left: TabStopType.LEFT, center: TabStopType.CENTER, right: TabStopType.RIGHT, decimal: TabStopType.DECIMAL, bar: TabStopType.BAR } as const;
+    const leader = { none: LeaderType.NONE, dot: LeaderType.DOT, dash: LeaderType.HYPHEN, underline: LeaderType.UNDERSCORE } as const;
+    p.tabStops = (attrs.tabs as { pos: number; align: keyof typeof type; leader: keyof typeof leader }[]).map((s) => ({
+      type: type[s.align] ?? TabStopType.LEFT,
+      position: twip(s.pos),
+      ...(s.leader && s.leader !== 'none' ? { leader: leader[s.leader] } : {}),
+    }));
+  }
   if (attrs.shading) p.shading = { type: ShadingType.CLEAR, fill: hex(attrs.shading), color: 'auto' };
   if (attrs.border) {
     const line = { style: BorderStyle.SINGLE, size: 6, color: 'auto', space: 1 };

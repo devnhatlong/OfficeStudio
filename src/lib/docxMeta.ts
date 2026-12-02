@@ -39,11 +39,16 @@ export async function embedMeta(bytes: Uint8Array, payload: { doc: JSONContent; 
   const flags = [payload.page.mirror && '<w:mirrorMargins/>', payload.page.gutter && payload.page.gutterPos === 'top' && '<w:gutterAtTop/>']
     .filter(Boolean)
     .join('');
-  if (flags && settings) {
+  if (settings) {
     let xml = await settings.async('string');
-    xml = xml.includes('<w:displayBackgroundShape/>')
-      ? xml.replace('<w:displayBackgroundShape/>', `<w:displayBackgroundShape/>${flags}`)
-      : xml.replace(/(<w:settings\b[^>]*>)/, `$1${flags}`);
+    if (flags) {
+      xml = xml.includes('<w:displayBackgroundShape/>')
+        ? xml.replace('<w:displayBackgroundShape/>', `<w:displayBackgroundShape/>${flags}`)
+        : xml.replace(/(<w:settings\b[^>]*>)/, `$1${flags}`);
+    }
+    // Khoảng tab mặc định (hộp thoại Tabs).
+    const tabTw = Math.round((payload.page.defaultTab ?? 1.27) * 566.929);
+    xml = xml.replace(/<w:defaultTabStop w:val="\d+"\/>/, `<w:defaultTabStop w:val="${tabTw}"/>`);
     zip.file('word/settings.xml', xml);
   }
   const docXml = await zip.file('word/document.xml')!.async('string');

@@ -12,6 +12,7 @@ import { Image } from '@tiptap/extension-image';
 import { CharacterCount } from '@tiptap/extensions';
 import { Search } from './search';
 import { DragSelect } from './dragSelect';
+import { TabStops, type TabConfig } from './tabs';
 import { Pagination, type PageLayout } from './pagination';
 import { growFont } from './format';
 
@@ -314,7 +315,7 @@ export const DocImage = Image.extend({
   },
 }).configure({ inline: false, allowBase64: true });
 
-export function buildExtensions(layout: PageLayout) {
+export function buildExtensions(layout: PageLayout, tabConfig: TabConfig) {
   return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3] },
@@ -334,6 +335,7 @@ export function buildExtensions(layout: PageLayout) {
     PageBreak,
     Search,
     DragSelect,
+    TabStops.configure({ config: tabConfig }),
     Pagination.configure({ layout }),
   ];
 }

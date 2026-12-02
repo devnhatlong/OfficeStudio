@@ -13,7 +13,8 @@ export type ModalState =
   | { kind: 'table' }
   | { kind: 'about' }
   | { kind: 'pasteSpecial' }
-  | { kind: 'pasteDefaults' };
+  | { kind: 'pasteDefaults' }
+  | { kind: 'tabs' };
 
 export type ViewMode = 'print' | 'web';
 export type RibbonMode = 'full' | 'tabs' | 'always';

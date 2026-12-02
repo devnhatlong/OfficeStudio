@@ -120,10 +120,13 @@ export function ParagraphDialog({
   editor,
   close,
   onSetDefault,
+  onTabs,
 }: {
   editor: Editor;
   close: () => void;
   onSetDefault: (d: ParaDefaults, scope: 'doc' | 'all') => void;
+  /** Mở hộp thoại Tabs (nút "Tabs..." như Word). */
+  onTabs: () => void;
 }) {
   const t = useT();
   const initial = useMemo(() => readForm(editor), [editor]);
@@ -164,6 +167,9 @@ export function ParagraphDialog({
       width={600}
       footer={
         <>
+          <button type="button" className="btn-secondary" onClick={onTabs}>
+            {t('tabs.button')}
+          </button>
           <button type="button" className="btn-secondary" onClick={() => setConfirmDefault(true)}>
             {t('para.setDefault')}
           </button>

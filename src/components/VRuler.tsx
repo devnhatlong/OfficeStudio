@@ -1,5 +1,5 @@
 // Thước dọc bên trái: hiển thị theo trang đang chứa con trỏ, kéo để đổi lề trên/dưới.
-import { useEffect, useReducer, type MouseEvent as RMouseEvent, type RefObject } from 'react';
+import { useEffect, useReducer, type MouseEvent as RMouseEvent, type ReactNode, type RefObject } from 'react';
 import { CM, PAGE_GAP } from '../lib/page';
 import { useT } from '../i18n';
 
@@ -13,12 +13,14 @@ interface Props {
   stackRef: RefObject<HTMLDivElement | null>;
   scrollRef: RefObject<HTMLDivElement | null>;
   onMargins: (top: number, bottom: number) => void;
+  /** Nội dung ở góc giao với thước ngang (ô chọn loại tab). */
+  corner?: ReactNode;
 }
 
 /** Chiều cao thước ngang (thước dọc bắt đầu ngay bên dưới). */
-const HRULER = 32;
+const HRULER = 29;
 
-export function VRuler({ heightCm, zoom, top, bottom, page, pages, stackRef, scrollRef, onMargins }: Props) {
+export function VRuler({ heightCm, zoom, top, bottom, page, pages, stackRef, scrollRef, onMargins, corner }: Props) {
   const t = useT();
   const [, redraw] = useReducer((n: number) => n + 1, 0);
 
@@ -42,7 +44,7 @@ export function VRuler({ heightCm, zoom, top, bottom, page, pages, stackRef, scr
   const px = (cm: number) => cm * CM * zoom;
   const stack = stackRef.current;
   const ws = scrollRef.current;
-  if (!stack || !ws) return <div className="vruler-col" />;
+  if (!stack || !ws) return <div className="vruler-col">{corner && <div className="vruler-corner">{corner}</div>}</div>;
   // Toạ độ (so với mép trên vùng thước) của đầu trang thứ p.
   const base = stack.getBoundingClientRect().top - ws.getBoundingClientRect().top - HRULER;
   const step = (heightCm * CM + PAGE_GAP) * zoom;
@@ -88,6 +90,7 @@ export function VRuler({ heightCm, zoom, top, bottom, page, pages, stackRef, scr
 
   return (
     <div className="vruler-col">
+      {corner && <div className="vruler-corner">{corner}</div>}
       <div className="vruler-clip">
       <div className="vruler" style={{ top: offset, height: px(heightCm) }}>
         <div className="vruler-margin" style={{ top: 0, height: px(top) }} />

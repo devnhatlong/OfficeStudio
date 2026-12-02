@@ -3,7 +3,8 @@
 import { useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { CM } from '../lib/page';
-import { useT } from '../i18n';
+import { useT, type TKey } from '../i18n';
+import { sortTabs, type TabAlign, type TabStop } from '../editor/tabs';
 
 export interface Indent {
   left: number; // cm, các dòng sau dòng đầu
@@ -18,10 +19,46 @@ interface Props {
   right: number; // lề trang phải (cm)
   /** Thụt lề của đoạn hiện tại. */
   indent: Indent;
+  /** Tab stop của đoạn hiện tại và khoảng tab mặc định (cm). */
+  tabs: TabStop[];
+  defaultTab: number;
   onMargins: (left: number, right: number) => void;
   onIndent: (indent: Indent) => void;
+  onTabs: (tabs: TabStop[]) => void;
   onOpenParagraph: () => void;
+  onOpenTabs: () => void;
+  /** Loại tab đang chọn ở ô góc thước (TabSelector). */
+  tabType: TabAlign;
 }
+
+const TAB_TYPES: TabAlign[] = ['left', 'center', 'right', 'decimal', 'bar'];
+
+/** Ô chọn loại tab ở góc giao nhau của thước ngang và thước dọc (như Word): bấm để đổi loại. */
+export function TabSelector({ value, onChange }: { value: TabAlign; onChange: (v: TabAlign) => void }) {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      className="tab-selector"
+      title={t('tabs.selector', { type: t(`tabs.align.${value}` as TKey) })}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => onChange(TAB_TYPES[(TAB_TYPES.indexOf(value) + 1) % TAB_TYPES.length])}
+    >
+      <TabMark align={value} color="#5f6561" />
+    </button>
+  );
+}
+
+/** Hình dấu tab trên thước, giống Word: └ ┴ ┘ ┴· | */
+export const TabMark = ({ align, color = '#2b2b2b' }: { align: TabAlign; color?: string }) => (
+  <svg width="9" height="9" viewBox="0 0 9 9" aria-hidden>
+    {align === 'left' && <path d="M1.5 0.5v7h6" stroke={color} strokeWidth="1.6" fill="none" />}
+    {align === 'right' && <path d="M7.5 0.5v7h-6" stroke={color} strokeWidth="1.6" fill="none" />}
+    {(align === 'center' || align === 'decimal') && <path d="M4.5 0.5v7M0.5 7.5h8" stroke={color} strokeWidth="1.6" fill="none" />}
+    {align === 'decimal' && <rect x="6.6" y="3.2" width="1.8" height="1.8" fill={color} />}
+    {align === 'bar' && <path d="M4.5 0v9" stroke={color} strokeWidth="1.6" />}
+  </svg>
+);
 
 type Kind = 'first' | 'hanging' | 'left' | 'right';
 
@@ -35,10 +72,13 @@ const House = ({ down }: { down?: boolean }) => (
   </svg>
 );
 
-export function Ruler({ widthCm, zoom, left, right, indent, onMargins, onIndent, onOpenParagraph }: Props) {
+export function Ruler({ widthCm, zoom, left, right, indent, tabs, defaultTab, onMargins, onIndent, onTabs, onOpenParagraph, onOpenTabs, tabType }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const t = useT();
   const [preview, setPreview] = useState<Indent | null>(null);
+  /** Danh sách tab đang kéo (xem trước); removing = đang kéo xuống khỏi thước để xóa. */
+  const [tabPreview, setTabPreview] = useState<{ tabs: TabStop[]; removing: number | null } | null>(null);
+  const shownTabs = tabPreview?.tabs ?? tabs;
   const [guide, setGuide] = useState<{ x: number; top: number } | null>(null);
   const px = (cm: number) => cm * CM * zoom;
   const ind = preview ?? indent;
@@ -126,6 +166,54 @@ export function Ruler({ widthCm, zoom, left, right, indent, onMargins, onIndent,
     window.addEventListener('mouseup', up);
   };
 
+  // ---- Tab stop: bấm lên thước để đặt, kéo dấu để dời, kéo xuống khỏi thước để xóa ----
+  const dragTab = (index: number | null) => (e: RMouseEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = ref.current!.getBoundingClientRect();
+    const posAt = (clientX: number, fine: boolean) => {
+      const raw = (clientX - rect.left) / (CM * zoom) - left;
+      return fine ? r2(raw) : Math.round(raw * 4) / 4;
+    };
+    const p0 = posAt(e.clientX, e.altKey);
+    // Bấm vào vùng trống: chỉ đặt tab trong vùng chữ (giữa hai lề).
+    if (index === null && (p0 <= 0 || p0 >= contentW)) return;
+    let list = sortTabs(tabs);
+    let i = index;
+    if (i === null) {
+      list = sortTabs([...list.filter((s) => Math.abs(s.pos - p0) > 0.01), { pos: p0, align: tabType, leader: 'none' }]);
+      i = list.findIndex((s) => Math.abs(s.pos - p0) < 0.01);
+    }
+    const dragged = list[i];
+    let cur = list;
+    let removing = false;
+    const move = (ev: MouseEvent) => {
+      removing = ev.clientY > rect.bottom + 18 || ev.clientY < rect.top - 18;
+      const p = clamp(posAt(ev.clientX, ev.altKey), 0, contentW);
+      const others = list.filter((s) => s !== dragged);
+      cur = removing ? others : sortTabs([...others.filter((s) => Math.abs(s.pos - p) > 0.01), { ...dragged, pos: p }]);
+      setTabPreview({ tabs: cur, removing: removing ? p : null });
+      setGuide(removing ? null : { x: rect.left + px(left + p), top: rect.bottom });
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      setTabPreview(null);
+      setGuide(null);
+      if (JSON.stringify(cur) !== JSON.stringify(sortTabs(tabs))) onTabs(cur);
+    };
+    setTabPreview({ tabs: cur, removing: null });
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+
+  // Tab mặc định (dấu nhỏ ở mép dưới) sau tab stop riêng cuối cùng.
+  const lastReal = Math.max(0, ...shownTabs.filter((s) => s.align !== 'bar').map((s) => s.pos));
+  const defaults: number[] = [];
+  const step = Math.max(0.1, defaultTab);
+  for (let p = (Math.floor(lastReal / step + 1e-6) + 1) * step; p < contentW - 0.01 && defaults.length < 200; p += step) defaults.push(p);
+
   const marker = (kind: Kind, x: number, cls: string, title: string, shape: ReactNode) => (
     <span
       className={`r-mark ${cls}`}
@@ -140,7 +228,7 @@ export function Ruler({ widthCm, zoom, left, right, indent, onMargins, onIndent,
 
   return (
     <div className="ruler-wrap">
-      <div ref={ref} className="ruler" style={{ width: px(widthCm) }}>
+      <div ref={ref} className="ruler" style={{ width: px(widthCm) }} onMouseDown={dragTab(null)} title={t('tabs.clickToSet')}>
         <div className="ruler-margin" style={{ left: 0, width: px(left) }} />
         <div className="ruler-margin" style={{ right: 0, width: px(right) }} />
         {ticks.map((tk, i) =>
@@ -161,6 +249,26 @@ export function Ruler({ widthCm, zoom, left, right, indent, onMargins, onIndent,
         {marker('hanging', px(left + ind.left), 'r-hanging', t('ruler.hanging'), <House />)}
         {marker('left', px(left + ind.left), 'r-leftbox', t('ruler.indent'), <svg width="11" height="5" viewBox="0 0 11 5" aria-hidden><rect x="0.5" y="0.5" width="10" height="4" fill="#fff" stroke="#5f6561" /></svg>)}
         {marker('right', px(widthCm - right - ind.right), 'r-right', t('ruler.indentRight'), <House />)}
+
+        {defaults.map((p) => (
+          <span key={`d${p}`} className="r-deftab" style={{ left: px(left + p) }} />
+        ))}
+        {shownTabs.map((s, i) => (
+          <span
+            key={`t${i}-${s.pos}`}
+            className="r-tab"
+            style={{ left: px(left + s.pos) }}
+            title={`${t(`tabs.align.${s.align}` as TKey)}: ${s.pos} cm`}
+            onMouseDown={dragTab(i)}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              onOpenTabs();
+            }}
+          >
+            <TabMark align={s.align} />
+          </span>
+        ))}
+        {tabPreview?.removing != null && <span className="r-tab removing" style={{ left: px(left + tabPreview.removing) }} />}
       </div>
       {guide &&
         createPortal(<div className="ruler-guide" style={{ left: Math.round(guide.x), top: guide.top }} />, document.body)}

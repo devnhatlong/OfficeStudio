@@ -43,6 +43,8 @@ export interface PageSettings {
   diffFirst?: boolean;
   /** Căn dọc nội dung trong trang. */
   vAlign?: VAlign;
+  /** Khoảng tab mặc định (cm), mặc định 1,27. */
+  defaultTab?: number;
 }
 
 export type MarginPresetId = 'vn' | 'normal' | 'narrow' | 'moderate' | 'wide' | 'mirrored' | 'office2003';

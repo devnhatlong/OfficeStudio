@@ -3,18 +3,19 @@ import { EditorContent, useEditor, type Editor, type JSONContent } from '@tiptap
 import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { buildExtensions } from './editor/extensions';
 import type { PageLayout } from './editor/pagination';
+import type { TabAlign, TabConfig, TabStop } from './editor/tabs';
 import { applyPainter, capturePainter, type PainterData } from './editor/format';
 import { pasteHtml, pasteModeFor } from './editor/paste';
 import { CM, DEFAULT_PAGE, PAGE_GAP, findPreset, layoutMargins, mirrorShift, pageSizeCm, type MarginSetting, type PageSettings } from './lib/page';
 import { desktop } from './lib/desktop';
 import { I18nProvider, makeT, type Lang } from './i18n';
 import { paraDefaultsCss, type ParaDefaults } from './lib/paraDefaults';
-import { saveFilters, baseName, bytesToDataUrl, extOf, fileToDataUrl, fileToHtml, formatOf, serialize, stripExt } from './lib/files';
+import { normalizeHtmlWhitespace, saveFilters, baseName, bytesToDataUrl, extOf, fileToDataUrl, fileToHtml, formatOf, serialize, stripExt } from './lib/files';
 import type { AppApi, BackstageView, ModalState, RibbonMode, ViewMode } from './appTypes';
 import { Minimize2, MoreHorizontal } from 'lucide-react';
 import { TitleBar } from './components/TitleBar';
 import { Ribbon } from './components/Ribbon';
-import { Ruler } from './components/Ruler';
+import { Ruler, TabSelector } from './components/Ruler';
 import { VRuler } from './components/VRuler';
 import { StatusBar } from './components/StatusBar';
 import { FindPanel } from './components/FindPanel';
@@ -105,6 +106,8 @@ export default function App() {
   // Menu "Hiển thị Ribbon". Không khởi động lại ở chế độ toàn màn hình.
   const [ribbonMode, setRibbonModeState] = useState<RibbonMode>(prefs.ribbonMode === 'tabs' ? 'tabs' : 'always');
   const [ribbonPeek, setRibbonPeek] = useState(false);
+  // Loại tab đang chọn ở ô góc thước (dùng khi bấm lên thước để đặt tab).
+  const [tabType, setTabType] = useState<TabAlign>('left');
   const [showQAT, setShowQAT] = useState(prefs.showQAT !== false);
   const setRibbonMode = (m: RibbonMode) => {
     setRibbonModeState(m);
@@ -130,6 +133,7 @@ export default function App() {
   const workspaceRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
   const layout = useRef<PageLayout>({ enabled: true, pageHeight: 1123, gap: PAGE_GAP, marginTop: 76, marginBottom: 76, onPages: setPages }).current;
+  const tabConfig = useRef<TabConfig>({ defaultTab: prefs.page.defaultTab ?? 1.27 }).current;
 
   const setDirty = (d: boolean) => {
     dirtyRef.current = d;
@@ -151,7 +155,7 @@ export default function App() {
   };
 
   const editor = useEditor({
-    extensions: useMemo(() => buildExtensions(layout), [layout]),
+    extensions: useMemo(() => buildExtensions(layout, tabConfig), [layout, tabConfig]),
     content: '<p></p>',
     shouldRerenderOnTransaction: true,
     editorProps: {
@@ -219,7 +223,10 @@ export default function App() {
     // Tệp có lưu mặc định riêng thì dùng của tệp; còn lại dùng mặc định cho tài liệu mới.
     setDocDefaults(paraDefaults !== undefined ? paraDefaults : globalDefaults);
     editor.commands.clearSearch();
-    editor.commands.setContent(content, { emitUpdate: false });
+    // HTML: giữ ký tự Tab (mặc định trình phân tích HTML gộp Tab thành dấu cách).
+    if (typeof content === 'string') {
+      editor.commands.setContent(normalizeHtmlWhitespace(content), { emitUpdate: false, parseOptions: { preserveWhitespace: true } });
+    } else editor.commands.setContent(content, { emitUpdate: false });
     // Tài liệu mới: xoá lịch sử hoàn tác.
     const s = editor.state;
     editor.view.updateState(EditorState.create({ doc: s.doc, plugins: s.plugins, selection: TextSelection.atStart(s.doc) }));
@@ -366,6 +373,12 @@ export default function App() {
     layout.marginBottom = lm.bottom * CM;
     if (editor) editor.view.dispatch(editor.state.tr.setMeta('layoutChanged', true));
   }, [editor, layout, printLayout, H, lm.top, lm.bottom]);
+
+  // Khoảng tab mặc định của tài liệu (hộp thoại Tabs).
+  useEffect(() => {
+    tabConfig.defaultTab = page.defaultTab ?? 1.27;
+    if (editor) editor.view.dispatch(editor.state.tr.setMeta('tabsChanged', true));
+  }, [editor, tabConfig, page.defaultTab]);
 
   // Căn dọc trang (Giữa / Dưới): khi tài liệu chỉ có một trang, đẩy nội dung xuống bằng khoảng trống phía trên.
   const [vOffset, setVOffset] = useState(0);
@@ -699,6 +712,7 @@ export default function App() {
             stackRef={stackRef}
             scrollRef={workspaceRef}
             onMargins={(top, bottom) => setPage({ ...page, margins: { ...page.margins, top: r2(Math.max(0, top - gTop)), bottom } })}
+            corner={<TabSelector value={tabType} onChange={setTabType} />}
           />
         )}
         <div
@@ -713,6 +727,11 @@ export default function App() {
               left={m.left}
               right={m.right}
               indent={indent}
+              tabs={(pa.tabs as TabStop[] | null) ?? []}
+              defaultTab={page.defaultTab ?? 1.27}
+              onTabs={(tabs) => editor.chain().focus().setParagraphFormat({ tabs: tabs.length ? tabs : null }).run()}
+              onOpenTabs={() => setModal({ kind: 'tabs' })}
+              tabType={tabType}
               onIndent={(n) => editor.chain().focus().setParagraphFormat({ indentLeft: n.left, indentRight: n.right, indentFirst: n.first }).run()}
               onOpenParagraph={() => setModal({ kind: 'paragraph' })}
               onMargins={(left, right) => setPage({ ...page, margins: { ...page.margins, left: r2(Math.max(0, left - gLeft)), right } })}
@@ -720,7 +739,19 @@ export default function App() {
           )}
           {printLayout ? (
             <div className="page-outer" style={{ width: W * zoom, height: stackH * zoom }}>
-              <div ref={stackRef} className="page-stack" style={{ width: W, height: stackH, transform: `scale(${zoom})` }}>
+              <div
+                ref={stackRef}
+                className="page-stack"
+                style={
+                  {
+                    width: W,
+                    height: stackH,
+                    transform: `scale(${zoom})`,
+                    // Nét mảnh 1 điểm ảnh màn hình bất kể mức zoom và tỉ lệ màn hình (dấu góc lề).
+                    '--hair': `${1 / (zoom * (window.devicePixelRatio || 1))}px`,
+                  } as CSSProperties
+                }
+              >
                 {Array.from({ length: pages }, (_, i) => (
                   <Sheet key={i} index={i} top={i * (H + PAGE_GAP)} W={W} H={H} page={page} />
                 ))}

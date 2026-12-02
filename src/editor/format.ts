@@ -179,7 +179,7 @@ export interface PainterData {
 }
 const BLOCK_FORMAT_ATTRS = [
   'textAlign', 'lineHeight', 'lineRule', 'linePt', 'indentLeft', 'indentRight', 'indentFirst', 'spaceBefore', 'spaceAfter',
-  'contextual', 'keepNext', 'keepLines', 'widowControl', 'shading', 'border',
+  'contextual', 'keepNext', 'keepLines', 'widowControl', 'shading', 'border', 'tabs',
 ];
 
 export function capturePainter(editor: Editor): PainterData {
