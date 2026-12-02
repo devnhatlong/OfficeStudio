@@ -1059,7 +1059,7 @@ body.img-dragging .ProseMirror { cursor: move; }
 body.wrap-measuring .ProseMirror img, body.wrap-measuring .img-ov, body.wrap-measuring .img-ov * { pointer-events: none !important; }
 /* Menu chuột phải: nút tách, tiêu đề nhóm, dòng phụ */
 .cm-arrow-zone { display: flex; align-items: center; align-self: stretch; padding: 0 2px 0 8px; margin-left: 4px; }
-.cm-arrow-zone.split { border-left: 1px solid #c9ccc8; margin: 7px 0 7px 8px; padding-left: 8px; background: transparent; }
+.cm-arrow-zone.cm-split-arrow { border-left: 1px solid #c9ccc8; margin: 7px 0 7px 8px; padding-left: 8px; }
 .cm-header { padding: 8px 12px 4px 14px; font-weight: 700; font-size: 13px; }
 .cm-item.with-note { height: auto; min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
 .cm-lbl { display: flex; flex-direction: column; }
@@ -1078,3 +1078,11 @@ body.wrap-measuring .ProseMirror img, body.wrap-measuring .img-ov, body.wrap-mea
 .icp-cell { width: 64px; height: 64px; border: 1px solid #e0e2df; background: #fff; border-radius: 4px; display: grid; place-items: center; cursor: pointer; padding: 0; }
 .icp-cell:hover { border-color: #8aa7cf; background: #f2f7fd; }
 .icp-cell.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-hover); }
+/* Cầu nối hover: dải trong suốt dính vào menu con, phủ khe hở + cột mũi tên của menu cha,
+   để rê chuột chéo từ ▸ sang menu con không đi qua (và kích hoạt) các dòng khác. */
+.cm-sub::before { content: ''; position: absolute; top: 0; bottom: 0; right: 100%; width: 56px; background: transparent; }
+.cm-sub.flip::before { right: auto; left: 100%; }
+/* Các bảng nổi của menu Tùy chọn Bố trí / Chuyển màu cũng dùng cầu nối tương tự */
+.lg-submenu::before, .cp-submenu::before { content: ''; position: absolute; top: 0; bottom: 0; right: 100%; width: 14px; background: transparent; }
+/* Menu con (và cầu nối của nó) nằm trên các dòng đứng sau trong menu cha. */
+.cm-sub { z-index: 5; }

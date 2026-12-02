@@ -386,6 +386,7 @@ function MenuView({ app, ctx, close }: { app: AppApi; ctx: ContextParams; close:
     const over = r.bottom - (window.innerHeight - 6);
     if (over > 0) el.style.top = `${parseFloat(getComputedStyle(el).top) - Math.min(over, r.top - 6)}px`;
     if (r.right > window.innerWidth - 6) {
+      el.classList.add('flip');
       el.style.left = 'auto';
       el.style.right = '100%';
       el.style.marginRight = '2px';
@@ -401,16 +402,22 @@ function MenuView({ app, ctx, close }: { app: AppApi; ctx: ContextParams; close:
         onMouseEnter={() => {
           if (!it.disabled) setActive(actionable.findIndex((a) => a.id === it.id));
           // Dòng trong menu con không được đóng menu con đang mở.
-          if (!inSub) setOpenSub(it.sub ? it.id : null);
+          // Nút tách (như Word): rê vào phần chữ thì KHÔNG mở menu con — chỉ phần mũi tên mới mở.
+          if (!inSub) setOpenSub(it.sub && !it.split ? it.id : null);
         }}
       >
         <button
           type="button"
           role="menuitem"
-          className={`cm-item ${isActive ? 'active' : ''} ${it.strong ? 'strong' : ''} ${it.split ? 'split' : ''} ${it.note ? 'with-note' : ''}`}
+          className={`cm-item ${isActive ? 'active' : ''} ${it.strong ? 'strong' : ''} ${it.split ? 'cm-is-split' : ''} ${it.note ? 'with-note' : ''}`}
           disabled={it.disabled}
           onMouseDown={keep}
           onClick={() => (it.sub && !it.split ? open() : it.act?.())}
+          onMouseMove={(e) => {
+            if (!it.split || inSub) return;
+            const onArrow = !!(e.target as HTMLElement).closest('.cm-arrow-zone');
+            setOpenSub(onArrow ? it.id : null);
+          }}
         >
           <span className="cm-ico">{it.icon ?? (it.checked ? <Check size={15} /> : null)}</span>
           <span className="cm-lbl">
@@ -420,7 +427,7 @@ function MenuView({ app, ctx, close }: { app: AppApi; ctx: ContextParams; close:
           {it.hint && <span className="cm-hint">{it.hint}</span>}
           {it.sub && (
             <span
-              className={`cm-arrow-zone ${it.split ? 'split' : ''}`}
+              className={`cm-arrow-zone ${it.split ? 'cm-split-arrow' : ''}`}
               onClick={(e) => {
                 e.stopPropagation();
                 open();
