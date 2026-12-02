@@ -481,7 +481,7 @@ export function Select<T extends string | number>({
  * Ô nhập có danh sách gợi ý (phông chữ, cỡ chữ) — cùng giao diện với Select: mũi tên, khoảng đệm và danh sách xổ xuống.
  * Gõ để lọc, ↑/↓ chọn trong danh sách, Enter áp dụng, Esc huỷ, Alt+↓ / F4 mở danh sách.
  */
-export function Combo({ value, options, onCommit, width, title, renderOption, numeric }: { value: string; options: string[]; onCommit: (v: string) => void; width: number | string; title: string; renderOption?: (o: string) => ReactNode; numeric?: boolean }) {
+export function Combo({ value, options, onCommit, width, title, renderOption, numeric, name }: { value: string; options: string[]; onCommit: (v: string) => void; width: number | string; title: string; renderOption?: (o: string) => ReactNode; numeric?: boolean; name?: string }) {
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState(false);
@@ -511,7 +511,7 @@ export function Combo({ value, options, onCommit, width, title, renderOption, nu
   }, [open, active]);
 
   return (
-    <div ref={anchor} className={`combo ${open ? 'open' : ''}`} style={{ width }} title={title}>
+    <div ref={anchor} className={`combo ${open ? 'open' : ''}`} style={{ width }} title={title} data-combo={name}>
       <input
         ref={inputRef}
         value={text}

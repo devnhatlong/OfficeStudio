@@ -514,13 +514,19 @@ export default function App() {
       else if (mod && e.shiftKey && k === 's') void a.saveAs();
       else if (mod && e.shiftKey && k === 'v') desktop?.edit('pasteAndMatchStyle');
       else if (mod && !e.shiftKey && !e.altKey && k === 's') void a.save();
-      else if (mod && !e.shiftKey && k === 'o') void a.openDoc();
-      else if (mod && !e.shiftKey && k === 'n') void a.newDoc();
-      else if (mod && !e.shiftKey && k === 'p') a.openBackstage('print'); // như Word: Ctrl+P mở màn hình In
-      else if (mod && !e.shiftKey && k === 'f') a.openFind('find');
-      else if (mod && !e.shiftKey && k === 'h') a.openFind('replace');
-      else if (mod && !e.shiftKey && k === 'k') a.openModal({ kind: 'link' });
+      else if (mod && !e.shiftKey && !e.altKey && k === 'o') void a.openDoc();
+      else if (mod && !e.shiftKey && !e.altKey && k === 'n') void a.newDoc();
+      else if (mod && !e.shiftKey && !e.altKey && k === 'p') a.openBackstage('print'); // như Word: Ctrl+P mở màn hình In
+      else if (mod && !e.shiftKey && !e.altKey && k === 'f') a.openFind('find');
+      else if (mod && !e.shiftKey && !e.altKey && k === 'h') a.openFind('replace');
+      else if (mod && !e.shiftKey && !e.altKey && k === 'k') a.openModal({ kind: 'link' });
       else if (mod && k === '0') a.setZoom(1);
+      // Phông chữ (như Word): Ctrl+D mở hộp thoại; Ctrl+Shift+F / P vào ô Phông / Cỡ (Ribbon ẩn thì mở hộp thoại).
+      else if (mod && !e.shiftKey && !e.altKey && k === 'd') a.openModal({ kind: 'font' });
+      else if (mod && e.shiftKey && !e.altKey && (k === 'f' || k === 'p')) {
+        if (a.ribbonMode === 'always') window.dispatchEvent(new CustomEvent('ribbon:focus', { detail: k === 'f' ? 'font' : 'fontSize' }));
+        else a.openModal({ kind: 'font' });
+      }
       else handled = false;
       if (handled) {
         e.preventDefault();

@@ -17,7 +17,7 @@ import {
 } from './ui';
 import {
   FONTS, FONT_SIZES, STYLES, applyStyle, changeCase, currentFontFamily, currentFontSize, currentStyle, growFont, indent,
-  outdent, setFontSize,
+  lastUsed, outdent, setFontSize,
 } from '../editor/format';
 import { PAPERS, STD_PAPERS } from '../lib/page';
 import { MarginMenu } from './MarginMenu';
@@ -36,6 +36,9 @@ import { desktop } from '../lib/desktop';
 import { LANGS, fmtNum, useI18n, useT, type Lang, type TKey } from '../i18n';
 
 type Tab = 'home' | 'insert' | 'layout' | 'review' | 'view' | 'table' | 'picture';
+
+/** Chú thích kiểu Word: "Đậm (Ctrl+B)". */
+const tip = (label: string, keys: string) => `${label} (${keys})`;
 
 const I = 16; // cỡ biểu tượng nhỏ
 const B = 26; // cỡ biểu tượng lớn
@@ -89,6 +92,21 @@ export function Ribbon({ app }: { app: AppApi }) {
   const mode = app.ribbonMode;
   const peek = app.ribbonPeek;
   const showPanel = mode === 'always' || peek;
+
+  // Ctrl+Shift+F / Ctrl+Shift+P (như Word): chuyển sang tab Trang đầu rồi đưa con trỏ vào ô Phông / Cỡ chữ.
+  useEffect(() => {
+    const focus = (e: Event) => {
+      const name = (e as CustomEvent<string>).detail;
+      setTab('home');
+      setTimeout(() => {
+        const input = document.querySelector<HTMLInputElement>(`.ribbon [data-combo="${name}"] input`);
+        input?.focus();
+        input?.select();
+      }, 0);
+    };
+    window.addEventListener('ribbon:focus', focus);
+    return () => window.removeEventListener('ribbon:focus', focus);
+  }, []);
 
   // Ribbon đang tạm hiện: bấm ra ngoài thì ẩn lại (như Word).
   useEffect(() => {
@@ -170,7 +188,11 @@ function HomeTab({ app }: { app: AppApi }) {
   const t = useT();
   const c = () => editor.chain().focus();
   const [fontColor, setFontColor] = useState('#c00000');
-  const [hlColor, setHlColor] = useState('#ffff00');
+  const [hlColor, setHlColorState] = useState(lastUsed.highlight);
+  const setHlColor = (col: string) => {
+    lastUsed.highlight = col;
+    setHlColorState(col);
+  };
   const [shade, setShade] = useState('#fff2cc');
   const edit = (cmd: 'cut' | 'copy' | 'paste' | 'pasteAndMatchStyle' | 'selectAll') => {
     editor.commands.focus();
@@ -215,7 +237,8 @@ function HomeTab({ app }: { app: AppApi }) {
           <Row>
             <Combo
               width={150}
-              title={t('font')}
+              name="font"
+              title={tip(t('font'), 'Ctrl+Shift+F')}
               value={currentFontFamily(editor)}
               options={fonts}
               renderOption={(f) => <span style={{ fontFamily: `'${f}'` }}>{f}</span>}
@@ -224,16 +247,17 @@ function HomeTab({ app }: { app: AppApi }) {
             <Combo
               width={56}
               numeric
-              title={t('fontSize')}
+              name="fontSize"
+              title={tip(t('fontSize'), 'Ctrl+Shift+P')}
               value={String(currentFontSize(editor))}
               options={FONT_SIZES.map(String)}
               onCommit={(v) => (v ? setFontSize(editor, parseFloat(v.replace(',', '.'))) : editor.commands.focus())}
             />
             <Sep />
-            <Btn icon={<GrowFontIcon />} title={t('grow')} onClick={() => growFont(editor, 1)} />
-            <Btn icon={<ShrinkFontIcon />} title={t('shrink')} onClick={() => growFont(editor, -1)} />
+            <Btn icon={<GrowFontIcon />} title={tip(t('grow'), 'Ctrl+>')} onClick={() => growFont(editor, 1)} />
+            <Btn icon={<ShrinkFontIcon />} title={tip(t('shrink'), 'Ctrl+<')} onClick={() => growFont(editor, -1)} />
             <Sep />
-            <MenuBtn icon={<ChangeCaseIcon />} title={t('case')}>
+            <MenuBtn icon={<ChangeCaseIcon />} title={tip(t('case'), 'Shift+F3')}>
               {(close) => (
                 <>
                   {(['sentence', 'lower', 'upper', 'title', 'toggle'] as const).map((m) => (
@@ -246,16 +270,16 @@ function HomeTab({ app }: { app: AppApi }) {
             <Btn icon={<ClearFormatIcon />} title={t('clearFormat')} onClick={() => c().unsetAllMarks().clearNodes().setParagraphStyle(null).run()} />
           </Row>
           <Row>
-            <Btn icon={<BoldIcon />} title={t('bold')} active={editor.isActive('bold')} onClick={() => c().toggleBold().run()} />
-            <Btn icon={<ItalicIcon />} title={t('italic')} active={editor.isActive('italic')} onClick={() => c().toggleItalic().run()} />
-            <Btn icon={<UnderlineIcon />} title={t('underline')} active={editor.isActive('underline')} onClick={() => c().toggleUnderline().run()} />
+            <Btn icon={<BoldIcon />} title={tip(t('bold'), 'Ctrl+B')} active={editor.isActive('bold')} onClick={() => c().toggleBold().run()} />
+            <Btn icon={<ItalicIcon />} title={tip(t('italic'), 'Ctrl+I')} active={editor.isActive('italic')} onClick={() => c().toggleItalic().run()} />
+            <Btn icon={<UnderlineIcon />} title={tip(t('underline'), 'Ctrl+U')} active={editor.isActive('underline')} onClick={() => c().toggleUnderline().run()} />
             <Btn icon={<StrikeIcon />} title={t('strike')} active={editor.isActive('strike')} onClick={() => c().toggleStrike().run()} />
-            <Btn icon={<SubscriptIcon />} title={t('sub')} active={editor.isActive('subscript')} onClick={() => c().toggleSubscript().run()} />
-            <Btn icon={<SuperscriptIcon />} title={t('sup')} active={editor.isActive('superscript')} onClick={() => c().toggleSuperscript().run()} />
+            <Btn icon={<SubscriptIcon />} title={tip(t('sub'), 'Ctrl+=')} active={editor.isActive('subscript')} onClick={() => c().toggleSubscript().run()} />
+            <Btn icon={<SuperscriptIcon />} title={tip(t('sup'), 'Ctrl+Shift++')} active={editor.isActive('superscript')} onClick={() => c().toggleSuperscript().run()} />
             <Sep />
             <SplitBtn
               className="hl-popup"
-              title={t('highlight')}
+              title={tip(t('highlight'), 'Ctrl+Alt+H')}
               active={!!app.highlightPen}
               icon={<ColorIcon icon={<HighlighterGlyph />} color={hlColor} />}
               // Như Word: có vùng chọn thì tô ngay; không có thì bật/tắt chế độ "bút tô sáng".

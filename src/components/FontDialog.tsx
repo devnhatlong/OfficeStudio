@@ -8,7 +8,7 @@ import { ColorButton } from './ColorPicker';
 import { useT, type TKey } from '../i18n';
 import { FONT_SIZES, currentFontFamily, currentFontSize, setFontSize } from '../editor/format';
 import {
-  UNDERLINE_STYLES, clean, fxCss, fxOf, parseFx, reactStyle, useFonts,
+  UNDERLINE_STYLES, applyFxPatch, clean, fxCss, fxOf, reactStyle, useFonts,
   type FontFx, type Ligatures, type NumForms, type NumSpacing, type UnderlineStyle,
 } from '../editor/fontFx';
 import { BASE_PARA_DEFAULTS } from '../lib/paraDefaults';
@@ -91,31 +91,6 @@ function fxFrom(s: State): FontFx {
     ss: s.ss,
     calt: s.calt,
   });
-}
-
-/** Ghép các khoá fx đã đổi vào fx sẵn có của từng đoạn chữ trong vùng chọn. */
-function applyFxPatch(editor: Editor, patch: Partial<Record<keyof FontFx, unknown>>) {
-  const keys = Object.keys(patch) as (keyof FontFx)[];
-  if (!keys.length) return;
-  const { state } = editor;
-  const type = state.schema.marks.textStyle;
-  const { from, to, empty } = state.selection;
-  const merge = (old: unknown) => {
-    const fx = clean({ ...(parseFx(old) ?? {}), ...patch } as FontFx);
-    return Object.keys(fx).length ? fx : null;
-  };
-  const tr = state.tr;
-  if (empty) {
-    const cur = type.isInSet(state.storedMarks ?? state.selection.$from.marks());
-    tr.addStoredMark(type.create({ ...(cur?.attrs ?? {}), fx: merge(cur?.attrs.fx) }));
-  } else {
-    state.doc.nodesBetween(from, to, (node, pos) => {
-      if (!node.isText) return;
-      const cur = type.isInSet(node.marks);
-      tr.addMark(Math.max(from, pos), Math.min(to, pos + node.nodeSize), type.create({ ...(cur?.attrs ?? {}), fx: merge(cur?.attrs.fx) }));
-    });
-  }
-  editor.view.dispatch(tr);
 }
 
 /** Ô nhập + danh sách cuộn bên dưới (ô Phông chữ / Kiểu phông / Cỡ của Word). */

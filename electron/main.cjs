@@ -5,6 +5,9 @@ const fs = require('fs/promises');
 const { execFile } = require('child_process');
 
 const isDev = process.argv.includes('--dev');
+
+// Như Word: cuộn tới đầu/cuối tài liệu thì dừng hẳn, không có hiệu ứng nảy (elastic overscroll của Chromium trên Windows).
+app.commandLine.appendSwitch('disable-features', 'ElasticOverscroll');
 const DOC_RE = /\.(docx|html?|txt|md)$/i;
 
 // Chuỗi giao diện phía hệ thống (hộp thoại, menu chuột phải) theo ngôn ngữ đang chọn.
@@ -79,7 +82,7 @@ function createWindow() {
     minWidth: 980,
     minHeight: 620,
     show: false,
-    backgroundColor: '#eceeeb',
+    backgroundColor: WINDOW_BG,
     title: 'OfficeStudio Writer',
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#f3f4f1', symbolColor: '#2b2b2b', height: 40 },
@@ -245,13 +248,26 @@ ipcMain.handle('dialog:error', async (_e, message, detail) => {
 ipcMain.handle('file:read', (_e, p) => fs.readFile(p));
 ipcMain.handle('file:write', (_e, p, data) => fs.writeFile(p, typeof data === 'string' ? data : Buffer.from(data)));
 
-ipcMain.handle('file:pdf', async (_e, p) => {
-  const buf = await win.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true });
-  await fs.writeFile(p, buf);
-});
+// Chromium tô lề trang in (@page margin) bằng màu nền của cửa sổ: tạm đổi sang trắng trong lúc in / xuất PDF.
+const WINDOW_BG = '#eceeeb';
+async function withWhitePaper(fn) {
+  win.setBackgroundColor('#ffffff');
+  try {
+    return await fn();
+  } finally {
+    win.setBackgroundColor(WINDOW_BG);
+  }
+}
+
+ipcMain.handle('file:pdf', (_e, p) =>
+  withWhitePaper(async () => {
+    const buf = await win.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true });
+    await fs.writeFile(p, buf);
+  }),
+);
 
 ipcMain.handle('file:print', () =>
-  new Promise((resolve) => win.webContents.print({ printBackground: true }, (ok) => resolve(ok))),
+  withWhitePaper(() => new Promise((resolve) => win.webContents.print({ printBackground: true }, (ok) => resolve(ok)))),
 );
 
 // Thông tin máy in mặc định / ngoại tuyến lấy từ Windows (Chromium không cung cấp).
@@ -318,7 +334,7 @@ ipcMain.handle('print:properties', (_e, name) =>
 
 // In trực tiếp (không hộp thoại) với cài đặt chọn trong màn hình In.
 ipcMain.handle('print:run', (_e, o) =>
-  new Promise((resolve) => {
+  withWhitePaper(() => new Promise((resolve) => {
     win.webContents.print(
       {
         silent: true,
@@ -334,7 +350,7 @@ ipcMain.handle('print:run', (_e, o) =>
       },
       (ok, reason) => resolve({ ok, reason: reason || '' }),
     );
-  }),
+  })),
 );
 
 ipcMain.on('edit', (_e, cmd) => {

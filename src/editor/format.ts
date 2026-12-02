@@ -86,6 +86,46 @@ export function growFont(editor: Editor, dir: 1 | -1) {
   return true;
 }
 
+/** Ctrl+] / Ctrl+[ : tăng / giảm cỡ chữ 1 pt. */
+export function stepFont(editor: Editor, dir: 1 | -1) {
+  setFontSize(editor, Math.max(1, Math.min(1638, Math.round(currentFontSize(editor)) + dir)));
+  return true;
+}
+
+/** Màu vừa dùng của các nút màu (Ctrl+Alt+H dùng màu tô sáng này). */
+export const lastUsed = { highlight: '#ffff00' };
+
+/** Ctrl+Space: bỏ định dạng ký tự trực tiếp (giữ liên kết). */
+export function clearCharFormatting(editor: Editor) {
+  const c = editor.chain().focus();
+  for (const name of Object.keys(editor.schema.marks)) if (name !== 'link') c.unsetMark(name);
+  c.run();
+  return true;
+}
+
+/** Shift+F3: CHỮ HOA → chữ thường → Viết Hoa Mỗi Từ → ... (không chọn gì thì đổi từ tại con trỏ). */
+export function cycleCase(editor: Editor) {
+  const { state } = editor;
+  if (state.selection.empty) {
+    const { $from } = state.selection;
+    const text = $from.parent.textContent;
+    let s = $from.parentOffset;
+    let t = s;
+    while (s > 0 && /[\p{L}\p{N}]/u.test(text[s - 1])) s--;
+    while (t < text.length && /[\p{L}\p{N}]/u.test(text[t])) t++;
+    if (s === t) return true;
+    editor.commands.setTextSelection({ from: $from.start() + s, to: $from.start() + t });
+  }
+  const { from, to } = editor.state.selection;
+  const txt = editor.state.doc.textBetween(from, to, ' ');
+  const upper = txt.toLocaleUpperCase('vi');
+  const lower = txt.toLocaleLowerCase('vi');
+  const mode: CaseMode = txt === upper && txt !== lower ? 'lower' : txt === lower ? 'title' : 'upper';
+  changeCase(editor, mode);
+  editor.commands.setTextSelection({ from, to });
+  return true;
+}
+
 export type CaseMode = 'sentence' | 'lower' | 'upper' | 'title' | 'toggle';
 
 function transformCase(s: string, mode: CaseMode) {

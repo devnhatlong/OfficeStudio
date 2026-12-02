@@ -882,3 +882,6 @@ legend { color: var(--muted); padding: 0 4px; }
 .fd-kern { display: flex; align-items: center; gap: 10px; padding-left: 8px; margin-top: 8px; font-size: 13px; }
 .fd-ot { display: grid; grid-template-columns: 130px auto; align-items: center; gap: 8px; padding-left: 8px; justify-content: start; margin-bottom: 6px; }
 .sel-scroll { position: relative; }
+
+/* Không nảy / kéo giãn khi cuộn quá đầu hoặc cuối (như Word). */
+html, body, .workspace, .clip-list, .sel-scroll, .fd-list, .combo-list, .backstage { overscroll-behavior: none; }

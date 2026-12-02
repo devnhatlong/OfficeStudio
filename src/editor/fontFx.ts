@@ -114,6 +114,38 @@ export const reactStyle = (s: Record<string, string>) =>
 
 export const fxOf = (editor: Editor): FontFx => parseFx(editor.getAttributes('textStyle').fx) ?? {};
 
+/** Ghép các khoá fx đã đổi vào fx sẵn có của từng đoạn chữ trong vùng chọn. */
+export function applyFxPatch(editor: Editor, patch: Partial<Record<keyof FontFx, unknown>>) {
+  const keys = Object.keys(patch) as (keyof FontFx)[];
+  if (!keys.length) return;
+  const { state } = editor;
+  const type = state.schema.marks.textStyle;
+  const { from, to, empty } = state.selection;
+  const merge = (old: unknown) => {
+    const fx = clean({ ...(parseFx(old) ?? {}), ...patch } as FontFx);
+    return Object.keys(fx).length ? fx : null;
+  };
+  const tr = state.tr;
+  if (empty) {
+    const cur = type.isInSet(state.storedMarks ?? state.selection.$from.marks());
+    tr.addStoredMark(type.create({ ...(cur?.attrs ?? {}), fx: merge(cur?.attrs.fx) }));
+  } else {
+    state.doc.nodesBetween(from, to, (node, pos) => {
+      if (!node.isText) return;
+      const cur = type.isInSet(node.marks);
+      tr.addMark(Math.max(from, pos), Math.min(to, pos + node.nodeSize), type.create({ ...(cur?.attrs ?? {}), fx: merge(cur?.attrs.fx) }));
+    });
+  }
+  editor.view.dispatch(tr);
+}
+
+/** Bật / tắt một hiệu ứng (phím tắt Ctrl+Shift+A / K / H / D). */
+export function toggleFx<K extends keyof FontFx>(editor: Editor, key: K, on: FontFx[K]) {
+  const cur = fxOf(editor)[key];
+  applyFxPatch(editor, { [key]: cur === on ? undefined : on });
+  return true;
+}
+
 // ---------- Danh sách phông chữ của máy ----------
 let systemFonts: string[] | null = null;
 let loading: Promise<string[]> | null = null;

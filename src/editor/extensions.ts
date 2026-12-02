@@ -14,9 +14,9 @@ import { Search } from './search';
 import { DragSelect } from './dragSelect';
 import { TabStops, type TabConfig } from './tabs';
 import { Pagination, type PageLayout } from './pagination';
-import { growFont } from './format';
+import { clearCharFormatting, cycleCase, growFont, lastUsed, stepFont } from './format';
 import { formatNumber, parseLevels, type HeadingNumberingAttr } from './lists';
-import { cssText, fxCss, parseFx } from './fontFx';
+import { applyFxPatch, cssText, fxCss, fxOf, parseFx, toggleFx } from './fontFx';
 import { Plugin } from '@tiptap/pm/state';
 
 /** Gắn kiểu đánh số đầu đề của tài liệu lên phần tử soạn thảo (doc.css dùng counter để vẽ số). */
@@ -307,18 +307,12 @@ export const ParagraphFormat = Extension.create({
       'Mod-1': () => e.commands.setParagraphLineHeight('1'),
       'Mod-2': () => e.commands.setParagraphLineHeight('2'),
       'Mod-5': () => e.commands.setParagraphLineHeight('1.5'),
-      'Mod-]': () => growFont(e, 1),
-      'Mod-[': () => growFont(e, -1),
-      'Mod-Shift->': () => growFont(e, 1),
-      'Mod-Shift-<': () => growFont(e, -1),
       'Mod-m': () => e.commands.indentParagraph(),
       'Mod-Shift-m': () => e.commands.outdentParagraph(),
       'Mod-Shift-n': () => e.commands.setParagraphStyle(null),
       'Mod-Alt-1': () => e.commands.setNode('heading', { level: 1 }),
       'Mod-Alt-2': () => e.commands.setNode('heading', { level: 2 }),
       'Mod-Alt-3': () => e.commands.setNode('heading', { level: 3 }),
-      'Mod-=': () => e.commands.toggleSubscript(),
-      'Mod-Shift-=': () => e.commands.toggleSuperscript(),
     };
   },
 });
@@ -433,8 +427,58 @@ const TextFx = Extension.create({
   },
 });
 
-export function buildExtensions(layout: PageLayout, tabConfig: TabConfig) {
-  return [
+/**
+ * Phím tắt định dạng ký tự giống Word (Microsoft 365). Ưu tiên cao để đè các phím mặc định của TipTap
+ * không có trong Word (Ctrl+, / Ctrl+. / Ctrl+Shift+H tô sáng / Ctrl+Shift+S gạch ngang).
+ */
+const WordFontKeys = Extension.create({
+  name: 'wordFontKeys',
+  priority: 1000,
+  addKeyboardShortcuts() {
+    const e = this.editor;
+    return {
+      // Cỡ chữ: Ctrl+Shift+> / < theo danh sách cỡ, Ctrl+] / [ tăng giảm 1 pt.
+      'Mod-Shift->': () => growFont(e, 1),
+      'Mod-Shift-<': () => growFont(e, -1),
+      'Mod-Shift-.': () => growFont(e, 1),
+      'Mod-Shift-,': () => growFont(e, -1),
+      'Mod-]': () => stepFont(e, 1),
+      'Mod-[': () => stepFont(e, -1),
+      // Chỉ số dưới / trên.
+      'Mod-=': () => e.commands.toggleSubscript(),
+      'Mod-Shift-=': () => e.commands.toggleSuperscript(),
+      'Mod-Shift-+': () => e.commands.toggleSuperscript(),
+      // Gạch chân: Ctrl+U bỏ cả kiểu gạch chân đặc biệt; Ctrl+Shift+D gạch chân đôi.
+      'Mod-u': () => {
+        if (fxOf(e).u) {
+          applyFxPatch(e, { u: undefined, uc: undefined });
+          return true;
+        }
+        return e.commands.toggleUnderline();
+      },
+      'Mod-Shift-d': () => {
+        e.commands.unsetUnderline();
+        return toggleFx(e, 'u', 'double');
+      },
+      // Tất cả chữ hoa / chữ hoa nhỏ / ẩn.
+      'Mod-Shift-a': () => toggleFx(e, 'caps', 'all'),
+      'Mod-Shift-k': () => toggleFx(e, 'caps', 'small'),
+      'Mod-Shift-h': () => toggleFx(e, 'hidden', true),
+      // Xoá định dạng ký tự (giữ liên kết).
+      'Mod-Space': () => clearCharFormatting(e),
+      // Đổi chữ hoa/thường xoay vòng.
+      'Shift-F3': () => cycleCase(e),
+      // Tô sáng bằng màu vừa dùng.
+      'Mod-Alt-h': () => e.chain().focus().toggleHighlight({ color: lastUsed.highlight }).run(),
+      // Không có trong Word: chặn phím mặc định của TipTap.
+      'Mod-,': () => true,
+      'Mod-.': () => true,
+      'Mod-Shift-s': () => true,
+    };
+  },
+});
+
+export function buildExtensions(layout: PageLayout, tabConfig: TabConfig) {  return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3] },
       link: { openOnClick: false, autolink: true, defaultProtocol: 'https' },
@@ -442,6 +486,7 @@ export function buildExtensions(layout: PageLayout, tabConfig: TabConfig) {
     TextStyleKit.configure({ lineHeight: false, backgroundColor: false }),
     TextGradient,
     TextFx,
+    WordFontKeys,
     HeadingNumberingView,
     Highlight.configure({ multicolor: true }),
     TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
