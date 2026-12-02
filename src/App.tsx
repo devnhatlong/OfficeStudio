@@ -16,6 +16,8 @@ import { Minimize2, MoreHorizontal } from 'lucide-react';
 import { TitleBar } from './components/TitleBar';
 import { Ribbon } from './components/Ribbon';
 import { ContextMenu } from './components/ContextMenu';
+import { migrateImages } from './editor/image';
+import { ImageOverlay } from './components/ImageTools';
 import { Ruler, TabSelector } from './components/Ruler';
 import { VRuler } from './components/VRuler';
 import { StatusBar } from './components/StatusBar';
@@ -227,7 +229,7 @@ export default function App() {
     // HTML: giữ ký tự Tab (mặc định trình phân tích HTML gộp Tab thành dấu cách).
     if (typeof content === 'string') {
       editor.commands.setContent(normalizeHtmlWhitespace(content), { emitUpdate: false, parseOptions: { preserveWhitespace: true } });
-    } else editor.commands.setContent(content, { emitUpdate: false });
+    } else editor.commands.setContent(migrateImages(content), { emitUpdate: false });
     // Tài liệu mới: xoá lịch sử hoàn tác.
     const s = editor.state;
     editor.view.updateState(EditorState.create({ doc: s.doc, plugins: s.plugins, selection: TextSelection.atStart(s.doc) }));
@@ -782,6 +784,7 @@ export default function App() {
                 >
                   <EditorContent editor={editor} />
                 </div>
+                <ImageOverlay app={app} stackRef={stackRef} />
               </div>
             </div>
           ) : (

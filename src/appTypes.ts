@@ -19,7 +19,10 @@ export type ModalState =
   | { kind: 'defineNumber' }
   | { kind: 'numberingValue' }
   | { kind: 'defineMultilevel' }
-  | { kind: 'sort' };
+  | { kind: 'sort' }
+  | { kind: 'imageLayout'; tab?: 'position' | 'wrap' | 'size' }
+  | { kind: 'altText' }
+  | { kind: 'caption' };
 
 export type ViewMode = 'print' | 'web';
 export type RibbonMode = 'full' | 'tabs' | 'always';

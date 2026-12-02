@@ -8,13 +8,13 @@ import { TextAlign } from '@tiptap/extension-text-align';
 import { Subscript } from '@tiptap/extension-subscript';
 import { Superscript } from '@tiptap/extension-superscript';
 import { TableKit, TableCell, TableHeader } from '@tiptap/extension-table';
-import { Image } from '@tiptap/extension-image';
 import { CharacterCount } from '@tiptap/extensions';
 import { Search } from './search';
 import { DragSelect } from './dragSelect';
 import { TabStops, type TabConfig } from './tabs';
 import { Pagination, type PageLayout } from './pagination';
 import { clearCharFormatting, cycleCase, growFont, lastUsed, stepFont } from './format';
+import { DocImage } from './image';
 import { formatNumber, parseLevels, type HeadingNumberingAttr } from './lists';
 import { applyFxPatch, cssText, fxCss, fxOf, parseFx, toggleFx } from './fontFx';
 import { Plugin } from '@tiptap/pm/state';
@@ -363,24 +363,7 @@ const DocTableHeader = TableHeader.extend({
   },
 });
 
-export const DocImage = Image.extend({
-  addAttributes() {
-    return {
-      ...this.parent?.(),
-      width: {
-        default: null,
-        parseHTML: (el) => el.style.width || el.getAttribute('width') || null,
-        renderHTML: (a) => (a.width ? { style: `width:${/^\d+$/.test(a.width) ? a.width + 'px' : a.width}` } : {}),
-      },
-      height: { default: null, renderHTML: () => ({}) },
-      align: {
-        default: 'center',
-        parseHTML: (el) => el.getAttribute('data-align') || 'center',
-        renderHTML: (a) => ({ 'data-align': a.align }),
-      },
-    };
-  },
-}).configure({ inline: false, allowBase64: true });
+
 
 /** Chữ chuyển màu (Màu phông chữ ▸ Chuyển màu): gradient tô lên nét chữ. Xuất docx giữ màu đơn. */
 const TextGradient = Extension.create({

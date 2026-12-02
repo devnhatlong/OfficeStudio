@@ -150,21 +150,22 @@
   margin: 6pt 0 10pt;
 }
 
+/* Ảnh nằm trong đoạn văn; kiểu bố trí (float / khối / tuyệt đối) do thuộc tính style của ảnh quyết định. */
 .doc img {
   max-width: 100%;
   height: auto;
-  display: block;
-  margin: 0 auto 8pt;
 }
 
-.doc img[data-align='left'] {
-  margin-left: 0;
-  margin-right: auto;
+/* Sau chữ / Trước chữ "di chuyển cùng chữ": toạ độ tính theo đoạn chứa ảnh. */
+.doc :is(p, h1, h2, h3):has(img[data-pos='move']) {
+  position: relative;
 }
 
-.doc img[data-align='right'] {
-  margin-left: auto;
-  margin-right: 0;
+/* Cố định trên trang: toạ độ tính theo cả vùng soạn thảo; ảnh "Sau chữ" (z-index -1) vẫn nằm trên nền giấy. */
+.doc.ProseMirror,
+.doc .ProseMirror {
+  position: relative;
+  isolation: isolate;
 }
 
 .doc table {
@@ -347,3 +348,17 @@
 /* Chữ ẩn (Phông chữ ▸ Ẩn): không hiện, trừ khi bật dấu định dạng ¶ thì gạch chân chấm như Word. */
 .ProseMirror [data-hidden] { display: none; }
 .show-marks .ProseMirror [data-hidden] { display: inline; text-decoration: underline dotted #6f9bd6; text-underline-offset: 2px; }
+
+/* Chú thích (Chèn Chú thích...) */
+.doc p[data-style='caption'] {
+  font-size: 9pt;
+  font-style: italic;
+  color: #44546a;
+  margin: 2pt 0 10pt;
+}
+
+/* Khoảng trống ảo chừa chỗ cho ảnh khi ngắt dòng cả hai bên (wrapGaps.ts) */
+.doc .wrap-gap {
+  display: inline-block;
+  height: 1px;
+}

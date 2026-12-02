@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import type { AppApi, ModalState } from '../appTypes';
 import { Combo, Modal, SpinField } from './ui';
 import { FontDialog } from './FontDialog';
+import { AltTextDialog, CaptionDialog, ImageLayoutDialog } from './ImageTools';
 import { PageSetupDialog } from './PageSetupDialog';
 import { PasteDefaultsDialog, PasteSpecialDialog } from './PasteMenu';
 import { TabsDialog } from './TabsDialog';
@@ -82,6 +83,12 @@ export function Dialogs(props: Props) {
       return <DefineMultilevelDialog editor={props.app.editor} close={props.close} />;
     case 'sort':
       return <SortDialog editor={props.app.editor} close={props.close} />;
+    case 'imageLayout':
+      return <ImageLayoutDialog app={props.app} close={props.close} initialTab={props.modal.tab} />;
+    case 'altText':
+      return <AltTextDialog app={props.app} close={props.close} />;
+    case 'caption':
+      return <CaptionDialog app={props.app} close={props.close} />;
   }
 }
 

@@ -22,6 +22,12 @@ import {
   TabStopType,
   TextRun,
   UnderlineType,
+  TextWrappingType,
+  TextWrappingSide,
+  HorizontalPositionAlign,
+  HorizontalPositionRelativeFrom,
+  VerticalPositionRelativeFrom,
+  VerticalPositionAlign,
   VerticalAlignSection,
   WidthType,
 } from 'docx';
@@ -167,18 +173,101 @@ function inlines(nodes: JSONContent[] | undefined, ctx: Ctx, base: Record<string
   return out;
 }
 
+const EMU_PX = 9525;
+const EMU_CM = 360000;
+const WRAP_TYPE: Record<string, (typeof TextWrappingType)[keyof typeof TextWrappingType]> = {
+  square: TextWrappingType.SQUARE,
+  tight: TextWrappingType.TIGHT,
+  through: TextWrappingType.THROUGH,
+  topBottom: TextWrappingType.TOP_AND_BOTTOM,
+  behind: TextWrappingType.NONE,
+  front: TextWrappingType.NONE,
+};
+const WRAP_SIDE: Record<string, (typeof TextWrappingSide)[keyof typeof TextWrappingSide]> = {
+  both: TextWrappingSide.BOTH_SIDES,
+  left: TextWrappingSide.LEFT,
+  right: TextWrappingSide.RIGHT,
+  largest: TextWrappingSide.LARGEST,
+};
+
 function imageRun(n: JSONContent, ctx: Ctx): ImageRun | null {
-  const img = ctx.images.get(n.attrs?.src);
+  const a = n.attrs ?? {};
+  const img = ctx.images.get(imageKey(a.src, a.crop));
   if (!img) return null;
   let w = Math.min(img.w, ctx.contentWidthPx);
-  const width = n.attrs?.width as string | null;
+  const width = a.width as string | null;
   if (width) {
     const v = parseFloat(width);
     if (width.endsWith('%')) w = (ctx.contentWidthPx * v) / 100;
-    else if (!Number.isNaN(v)) w = Math.min(v, ctx.contentWidthPx);
+    else if (!Number.isNaN(v)) w = v;
   }
-  const h = (img.h / img.w) * w;
-  return new ImageRun({ type: 'png', data: img.data, transformation: { width: Math.round(w), height: Math.round(h) } });
+  const hv = parseFloat(a.height ?? '');
+  const h = Number.isFinite(hv) ? hv : (img.h / img.w) * w;
+  const transformation: Record<string, unknown> = { width: Math.round(w), height: Math.round(h) };
+  if (a.rotate) transformation.rotation = a.rotate;
+  if (a.flipH || a.flipV) transformation.flip = { horizontal: !!a.flipH, vertical: !!a.flipV };
+  const wrap = (a.wrap as string) ?? 'inline';
+  const altText = a.alt ? { name: 'Picture', title: a.alt, description: a.alt } : undefined;
+  if (wrap === 'inline') return new ImageRun({ type: 'png', data: img.data, transformation: transformation as any, ...(altText ? { altText } : {}) });
+
+  // Ảnh nổi: neo vào đoạn văn chứa nó (Word: "Di chuyển cùng văn bản") hoặc cố định theo trang.
+  const d = (a.dist as { t: number; b: number; l: number; r: number } | null) ?? { t: 0, b: 0, l: 0.32, r: 0.32 };
+  // Ảnh đặt theo toạ độ: Sau / Trước chữ, hoặc Hình vuông / Khít / Xuyên qua với chữ cả hai bên.
+  const absolute = wrap === 'behind' || wrap === 'front' || ((wrap === 'square' || wrap === 'tight' || wrap === 'through') && (a.side ?? 'both') === 'both');
+  const fixed = absolute && a.pos === 'fixed';
+  const align = a.align === 'right' ? HorizontalPositionAlign.RIGHT : a.align === 'left' ? HorizontalPositionAlign.LEFT : HorizontalPositionAlign.CENTER;
+  const floatRight = a.side === 'left' || (a.side !== 'right' && a.align === 'right');
+  // Cài đặt "Bố trí ▸ Vị trí" (nếu có) ghi đúng như Word: căn / tuyệt đối theo Lề, Trang, Cột, Đoạn văn...
+  const L = a.layout as {
+    h: { mode: string; align: string; book: string; bookRel: string; value: number; rel: string };
+    v: { mode: string; align: string; value: number; rel: string };
+    lockAnchor: boolean;
+    allowOverlap: boolean;
+  } | null;
+  const HREL: Record<string, (typeof HorizontalPositionRelativeFrom)[keyof typeof HorizontalPositionRelativeFrom]> = {
+    margin: HorizontalPositionRelativeFrom.MARGIN, page: HorizontalPositionRelativeFrom.PAGE, column: HorizontalPositionRelativeFrom.COLUMN,
+    character: HorizontalPositionRelativeFrom.CHARACTER, leftMargin: HorizontalPositionRelativeFrom.LEFT_MARGIN, rightMargin: HorizontalPositionRelativeFrom.RIGHT_MARGIN,
+    insideMargin: HorizontalPositionRelativeFrom.INSIDE_MARGIN, outsideMargin: HorizontalPositionRelativeFrom.OUTSIDE_MARGIN,
+  };
+  const VREL: Record<string, (typeof VerticalPositionRelativeFrom)[keyof typeof VerticalPositionRelativeFrom]> = {
+    margin: VerticalPositionRelativeFrom.MARGIN, page: VerticalPositionRelativeFrom.PAGE, paragraph: VerticalPositionRelativeFrom.PARAGRAPH, line: VerticalPositionRelativeFrom.LINE,
+    topMargin: VerticalPositionRelativeFrom.TOP_MARGIN, bottomMargin: VerticalPositionRelativeFrom.BOTTOM_MARGIN,
+    insideMargin: VerticalPositionRelativeFrom.INSIDE_MARGIN, outsideMargin: VerticalPositionRelativeFrom.OUTSIDE_MARGIN,
+  };
+  const HALIGN: Record<string, (typeof HorizontalPositionAlign)[keyof typeof HorizontalPositionAlign]> = {
+    left: HorizontalPositionAlign.LEFT, center: HorizontalPositionAlign.CENTER, right: HorizontalPositionAlign.RIGHT, inside: HorizontalPositionAlign.INSIDE, outside: HorizontalPositionAlign.OUTSIDE,
+  };
+  const VALIGN: Record<string, (typeof VerticalPositionAlign)[keyof typeof VerticalPositionAlign]> = {
+    top: VerticalPositionAlign.TOP, center: VerticalPositionAlign.CENTER, bottom: VerticalPositionAlign.BOTTOM, inside: VerticalPositionAlign.INSIDE, outside: VerticalPositionAlign.OUTSIDE,
+  };
+  const layoutH =
+    L && L.h.mode === 'align' ? { relative: HREL[L.h.rel] ?? HorizontalPositionRelativeFrom.MARGIN, align: HALIGN[L.h.align] }
+    : L && L.h.mode === 'book' ? { relative: L.h.bookRel === 'page' ? HorizontalPositionRelativeFrom.PAGE : HorizontalPositionRelativeFrom.MARGIN, align: HALIGN[L.h.book] }
+    : L && L.h.mode === 'abs' ? { relative: HREL[L.h.rel] ?? HorizontalPositionRelativeFrom.COLUMN, offset: Math.round(L.h.value * EMU_CM) }
+    : null;
+  const layoutV =
+    L && L.v.mode === 'align' ? { relative: VREL[L.v.rel] ?? VerticalPositionRelativeFrom.PAGE, align: VALIGN[L.v.align] }
+    : L && L.v.mode === 'abs' ? { relative: VREL[L.v.rel] ?? VerticalPositionRelativeFrom.PARAGRAPH, offset: Math.round(L.v.value * EMU_CM) }
+    : null;
+  const floating: Record<string, unknown> = {
+    horizontalPosition: absolute
+      ? { relative: fixed ? HorizontalPositionRelativeFrom.MARGIN : HorizontalPositionRelativeFrom.COLUMN, offset: Math.round((a.x ?? 0) * EMU_PX) }
+      : { relative: HorizontalPositionRelativeFrom.COLUMN, align: wrap === 'topBottom' ? align : floatRight ? HorizontalPositionAlign.RIGHT : HorizontalPositionAlign.LEFT },
+    verticalPosition: absolute
+      ? { relative: fixed ? VerticalPositionRelativeFrom.MARGIN : VerticalPositionRelativeFrom.PARAGRAPH, offset: Math.round((a.y ?? 0) * EMU_PX) }
+      : { relative: VerticalPositionRelativeFrom.PARAGRAPH, offset: 0 },
+    wrap: {
+      type: WRAP_TYPE[wrap] ?? TextWrappingType.SQUARE,
+      ...(wrap === 'square' || wrap === 'tight' || wrap === 'through' ? { side: WRAP_SIDE[a.side as string] ?? TextWrappingSide.BOTH_SIDES } : {}),
+    },
+    margins: { top: Math.round(d.t * EMU_CM), bottom: Math.round(d.b * EMU_CM), left: Math.round(d.l * EMU_CM), right: Math.round(d.r * EMU_CM) },
+    behindDocument: wrap === 'behind',
+    allowOverlap: L ? L.allowOverlap : true,
+    lockAnchor: L ? L.lockAnchor : false,
+  };
+  if (layoutH) floating.horizontalPosition = layoutH;
+  if (layoutV) floating.verticalPosition = layoutV;
+  return new ImageRun({ type: 'png', data: img.data, transformation: transformation as any, floating: floating as any, ...(altText ? { altText } : {}) });
 }
 
 function paragraphProps(attrs: Record<string, any> = {}) {
@@ -446,27 +535,34 @@ function table(n: JSONContent, ctx: Ctx): Table {
 }
 
 /** Tải mọi ảnh trong tài liệu và chuyển sang PNG (docx cần dữ liệu nhị phân + kích thước). */
+type Crop = { t: number; r: number; b: number; l: number } | null | undefined;
+/** Khoá ảnh trong bộ đệm: ảnh đã cắt (Crop) được cắt sẵn thành ảnh riêng. */
+const imageKey = (src: string, crop: Crop) => (crop && (crop.t || crop.r || crop.b || crop.l) ? `${src}#${crop.t},${crop.r},${crop.b},${crop.l}` : src);
+
 async function loadImages(doc: JSONContent) {
-  const srcs = new Set<string>();
+  const wanted = new Map<string, { src: string; crop: Crop }>();
   const walk = (n: JSONContent) => {
-    if (n.type === 'image' && n.attrs?.src) srcs.add(n.attrs.src);
+    if (n.type === 'image' && n.attrs?.src) wanted.set(imageKey(n.attrs.src, n.attrs.crop), { src: n.attrs.src, crop: n.attrs.crop });
     n.content?.forEach(walk);
   };
   walk(doc);
   const images = new Map<string, Img>();
   await Promise.all(
-    [...srcs].map(async (src) => {
+    [...wanted].map(async ([key, { src, crop }]) => {
       try {
         const el = new window.Image();
         el.src = src;
         await el.decode();
+        const k = crop ?? { t: 0, r: 0, b: 0, l: 0 };
+        const nw = el.naturalWidth || 1;
+        const nh = el.naturalHeight || 1;
         const canvas = document.createElement('canvas');
-        canvas.width = el.naturalWidth || 1;
-        canvas.height = el.naturalHeight || 1;
-        canvas.getContext('2d')!.drawImage(el, 0, 0);
+        canvas.width = Math.max(1, Math.round(nw * (1 - k.l - k.r)));
+        canvas.height = Math.max(1, Math.round(nh * (1 - k.t - k.b)));
+        canvas.getContext('2d')!.drawImage(el, nw * k.l, nh * k.t, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
         const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'));
         if (!blob) return;
-        images.set(src, { data: new Uint8Array(await blob.arrayBuffer()), w: canvas.width, h: canvas.height });
+        images.set(key, { data: new Uint8Array(await blob.arrayBuffer()), w: canvas.width, h: canvas.height });
       } catch {
         /* bỏ qua ảnh hỏng */
       }

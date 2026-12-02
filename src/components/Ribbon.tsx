@@ -9,7 +9,7 @@ import {
   SpellCheck, Square, StickyNote, Strikethrough, Subscript, Superscript, Table, TableCellsMerge, TableCellsSplit,
   TextAlignCenter, TextAlignEnd, TextAlignJustify, TextAlignStart, Trash, Underline, ZoomIn, ArrowUpDown,
   BetweenHorizontalStart, BetweenHorizontalEnd, BetweenVerticalStart, BetweenVerticalEnd, AArrowUp, AArrowDown,
-  Maximize2, Expand,
+  Maximize2, Expand, RotateCw, RotateCcw, FlipVertical2, FlipHorizontal2, MoveVertical, MoveHorizontal,
 } from 'lucide-react';
 import type { AppApi, RibbonMode } from '../appTypes';
 import {
@@ -26,6 +26,8 @@ import { ColorPicker } from './ColorPicker';
 import { HighlightMenu } from './HighlightMenu';
 import { BulletMenu, MultilevelMenu, NumberingMenu } from './ListMenus';
 import { useFonts } from '../editor/fontFx';
+import { WRAP_MODES, cmToPx, imageSize, pxToCm, selectedImage, setImageAttrs, setWrap } from '../editor/image';
+import { WrapIconSmall } from './ImageTools';
 import {
   AlignIcon, BoldIcon, BordersIcon, BulletsIcon, ChangeCaseIcon, ClearFormatIcon, CopyIcon, CutIcon, FontColorGlyph,
   FormatPainterIcon, GrowFontIcon, HighlighterGlyph, IndentIcon, ItalicIcon, LineSpacingIcon, MultilevelIcon, NumberingIcon,
@@ -842,20 +844,54 @@ function TableTab({ app }: { app: AppApi }) {
 function PictureTab({ app }: { app: AppApi }) {
   const { editor } = app;
   const t = useT();
-  const attrs = editor.getAttributes('image');
-  const set = (a: Record<string, unknown>) => editor.chain().focus().updateAttributes('image', a).run();
+  const img = selectedImage(editor);
+  const size = img ? imageSize(editor, img.pos) : null;
+  if (!img || !size) return null;
+  const a = img.attrs;
+  const ratio = size.h / size.w;
+  const setSize = (w: number, h: number) => {
+    const keep = Math.abs(h / w - ratio) < 0.01;
+    setImageAttrs(editor, { width: `${Math.round(w)}px`, height: keep ? null : `${Math.round(h)}px` });
+  };
   return (
     <>
-      <Group label={t('g.size')}>
-        {['25%', '50%', '75%', '100%'].map((w) => (
-          <BigBtn key={w} icon={<Image size={B} />} label={w} active={attrs.width === w} onClick={() => set({ width: w })} />
-        ))}
-        <BigBtn icon={<Image size={B} />} label={t('original')} active={!attrs.width} onClick={() => set({ width: null })} />
+      <Group label={t('img.arrange')}>
+        <MenuBtn big icon={<WrapIconSmall mode={a.wrap} />} label={t('img.wrapBtn')}>
+          {(close) => (
+            <>
+              {WRAP_MODES.map((m) => (
+                <MenuItem key={m} icon={<WrapIconSmall mode={m} />} label={t(`img.wrap.${m}` as TKey)} checked={a.wrap === m} onClick={() => { setWrap(editor, m, app.zoom); close(); }} />
+              ))}
+              <MenuSep />
+              <MenuItem label={t('img.moreLayout')} onClick={() => { close(); app.openModal({ kind: 'imageLayout', tab: 'wrap' }); }} />
+            </>
+          )}
+        </MenuBtn>
+        <MenuBtn big icon={<RotateCw size={B} />} label={t('img.rotateBtn')}>
+          {(close) => (
+            <>
+              <MenuItem icon={<RotateCw size={I} />} label={t('img.rotR')} onClick={() => { setImageAttrs(editor, { rotate: ((a.rotate || 0) + 90) % 360 }); close(); }} />
+              <MenuItem icon={<RotateCcw size={I} />} label={t('img.rotL')} onClick={() => { setImageAttrs(editor, { rotate: ((a.rotate || 0) + 270) % 360 }); close(); }} />
+              <MenuItem icon={<FlipVertical2 size={I} />} label={t('img.flipV')} checked={a.flipV} onClick={() => { setImageAttrs(editor, { flipV: !a.flipV }); close(); }} />
+              <MenuItem icon={<FlipHorizontal2 size={I} />} label={t('img.flipH')} checked={a.flipH} onClick={() => { setImageAttrs(editor, { flipH: !a.flipH }); close(); }} />
+              <MenuSep />
+              <MenuItem label={t('img.moreRotate')} onClick={() => { close(); app.openModal({ kind: 'imageLayout', tab: 'size' }); }} />
+            </>
+          )}
+        </MenuBtn>
       </Group>
-      <Group label={t('g.align')}>
-        <BigBtn icon={<TextAlignStart size={B} />} label={t('align.l')} active={attrs.align === 'left'} onClick={() => set({ align: 'left' })} />
-        <BigBtn icon={<TextAlignCenter size={B} />} label={t('align.c')} active={!attrs.align || attrs.align === 'center'} onClick={() => set({ align: 'center' })} />
-        <BigBtn icon={<TextAlignEnd size={B} />} label={t('align.r')} active={attrs.align === 'right'} onClick={() => set({ align: 'right' })} />
+      <Group label={t('img.sizeGroup')} onLauncher={() => app.openModal({ kind: 'imageLayout', tab: 'size' })}>
+        <Col>
+          <label className="pic-size">
+            <MoveVertical size={14} />
+            <SpinField value={pxToCm(size.h)} unit="cm" step={0.1} min={0.1} max={55} width={90} title={t('img.height')} onChange={(h) => setSize(a.lock !== false ? cmToPx(h) / ratio : size.w, cmToPx(h))} />
+          </label>
+          <label className="pic-size">
+            <MoveHorizontal size={14} />
+            <SpinField value={pxToCm(size.w)} unit="cm" step={0.1} min={0.1} max={55} width={90} title={t('img.width')} onChange={(w) => setSize(cmToPx(w), a.lock !== false ? cmToPx(w) * ratio : size.h)} />
+          </label>
+        </Col>
+        <BigBtn icon={<Image size={B} />} label={t('img.resetSize')} onClick={() => setImageAttrs(editor, { width: null, height: null, rotate: 0, flipH: false, flipV: false })} />
       </Group>
       <Group label={t('g.delete')}>
         <BigBtn icon={<Trash size={B} />} label={t('picture.delete')} onClick={() => editor.chain().focus().deleteSelection().run()} />

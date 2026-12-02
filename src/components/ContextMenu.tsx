@@ -2,11 +2,15 @@
 // và menu bên dưới có ô "Tìm trong menu", gợi ý chính tả, Tùy chọn Dán, Phông chữ, Đoạn văn, Đọc to, Liên kết...
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronRight, Link as LinkIcon, Search, Table } from 'lucide-react';
+import { BringToFront, Captions, ChevronRight, Crop, ImageUp, Link as LinkIcon, Scaling, ScanText, Search, SendToBack, Table } from 'lucide-react';
 import type { AppApi } from '../appTypes';
 import { desktop, type ContextParams } from '../lib/desktop';
 import { useT, type TKey } from '../i18n';
-import { Btn, Combo, MenuBtn, SplitBtn } from './ui';
+import { BigBtn, Btn, Combo, MenuBtn, SplitBtn } from './ui';
+import { NodeSelection } from '@tiptap/pm/state';
+import { PICTURE_STYLES, WRAP_MODES, arrangeImage, imageBytes, selectedImage, setImageAttrs, setWrap, startCrop } from '../editor/image';
+import { WrapIconSmall } from './ImageTools';
+import { bytesToDataUrl } from '../lib/files';
 import { ColorPicker } from './ColorPicker';
 import { HighlightMenu } from './HighlightMenu';
 import { BulletMenu, NumberingMenu } from './ListMenus';
@@ -214,6 +218,7 @@ function MenuView({ app, ctx, close }: { app: AppApi; ctx: ContextParams; close:
   const speaking = typeof window.speechSynthesis !== 'undefined' && window.speechSynthesis.speaking;
 
   const items: CItem[] = useMemo(() => {
+    if (selectedImage(editor)) return imageItems(app, t, run, edit, href);
     const L: CItem[] = [];
     // Gợi ý chính tả.
     if (ctx.misspelledWord) {
@@ -428,10 +433,156 @@ function MenuView({ app, ctx, close }: { app: AppApi; ctx: ContextParams; close:
   );
 }
 
+// ---------- Ảnh: thanh công cụ nhỏ (Kiểu, Cắt) và menu ----------
+function ImageMiniToolbar({ app, close }: { app: AppApi; close: () => void }) {
+  const t = useT();
+  const img = selectedImage(app.editor);
+  if (!img) return null;
+  return (
+    <div className="mini-tb img-mini">
+      <MenuBtn big icon={<PictureStyleGlyph />} label={t('img.style')} title={t('img.styleTip')} className="pstyle-popup">
+        {(cl) => (
+          <div className="pstyle-grid">
+            {PICTURE_STYLES.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className={`pstyle ${(img.attrs.pstyle ?? 'none') === s.id ? 'on' : ''}`}
+                title={t(`img.ps.${s.id}` as TKey)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setImageAttrs(app.editor, { pstyle: s.id === 'none' ? null : s.id });
+                  cl();
+                  close();
+                }}
+              >
+                <img src={img.attrs.src} alt="" style={Object.fromEntries(s.css.split(';').filter(Boolean).map((d) => {
+                  const [k, ...v] = d.split(':');
+                  return [k.trim().replace(/^-webkit-/, 'Webkit-').replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase()), v.join(':').replace(/(\d+)px/g, (_, n: string) => `${Math.max(1, Math.round(+n / 2.5))}px`)];
+                }))} />
+              </button>
+            ))}
+          </div>
+        )}
+      </MenuBtn>
+      <BigBtn icon={<Crop size={26} strokeWidth={1.4} />} label={t('img.crop')} title={t('img.cropTip')} onClick={() => { close(); startCrop(); }} />
+    </div>
+  );
+}
+
+const PictureStyleGlyph = () => (
+  <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden>
+    <rect x="3" y="5" width="20" height="17" rx="1.5" fill="#fff" stroke="#3d3d3d" strokeWidth="1.3" />
+    <path d="M5 19l5-6 4 4 3-3 4 5z" fill="#2f80d1" />
+    <circle cx="17" cy="10" r="1.8" fill="#f2b440" />
+    <path d="M19 24c2-1 3-3 4-5l5-7 1.6 1.2-4.4 7.2c-1.2 1.8-3 3-6.2 3.6z" fill="#1f6fd1" />
+  </svg>
+);
+
+function imageItems(app: AppApi, t: ReturnType<typeof useT>, run: (fn: () => void) => () => void, edit: (cmd: 'cut' | 'copy' | 'paste') => void, href: string): CItem[] {
+  const { editor, zoom } = app;
+  const img = selectedImage(editor)!;
+  const fromFile = async () => {
+    if (!desktop) return;
+    const p = await desktop.openImageDialog();
+    if (p) setImageAttrs(editor, { src: bytesToDataUrl(await desktop.readFile(p), p), crop: null });
+  };
+  const fromClipboard = async () => {
+    const c = await desktop?.readClipboard?.();
+    if (c?.image) setImageAttrs(editor, { src: c.image, crop: null });
+  };
+  const saveAs = async () => {
+    if (!desktop) return;
+    const p = await desktop.saveDialog({
+      title: t('img.saveAs'),
+      defaultPath: 'Picture.png',
+      filters: [
+        { name: 'PNG', extensions: ['png'] },
+        { name: 'JPEG', extensions: ['jpg', 'jpeg'] },
+      ],
+    });
+    if (!p) return;
+    const bytes = await imageBytes(img.attrs, /\.jpe?g$/i.test(p) ? 'image/jpeg' : 'image/png');
+    if (bytes) await desktop.writeFile(p, bytes);
+  };
+  const L: CItem[] = [
+    { kind: 'item', id: 'cut', label: t('ctx.cut'), icon: <CutIcon size={18} />, hint: 'Ctrl+X', act: run(() => edit('cut')) },
+    { kind: 'item', id: 'copy', label: t('ctx.copy'), icon: <CopyIcon size={18} />, hint: 'Ctrl+C', act: run(() => edit('copy')) },
+    { kind: 'paste' },
+    { kind: 'sep' },
+    {
+      kind: 'item',
+      id: 'change',
+      label: t('img.change'),
+      icon: <ImageUp size={17} />,
+      sub: [
+        { kind: 'item', id: 'chFile', label: t('img.fromFile'), act: run(() => void fromFile()) },
+        { kind: 'item', id: 'chClip', label: t('img.fromClipboard'), act: run(() => void fromClipboard()) },
+      ],
+    },
+    { kind: 'sep' },
+    {
+      kind: 'item',
+      id: 'front',
+      label: t('img.bringFront'),
+      icon: <BringToFront size={17} />,
+      sub: [
+        { kind: 'item', id: 'toFront', label: t('img.bringFront'), act: run(() => arrangeImage(editor, 'front', zoom)) },
+        { kind: 'item', id: 'forward', label: t('img.bringForward'), act: run(() => arrangeImage(editor, 'forward', zoom)) },
+        { kind: 'item', id: 'inFront', label: t('img.bringInFront'), act: run(() => arrangeImage(editor, 'inFront', zoom)) },
+      ],
+    },
+    {
+      kind: 'item',
+      id: 'back',
+      label: t('img.sendBack'),
+      icon: <SendToBack size={17} />,
+      sub: [
+        { kind: 'item', id: 'toBack', label: t('img.sendBack'), act: run(() => arrangeImage(editor, 'back', zoom)) },
+        { kind: 'item', id: 'backward', label: t('img.sendBackward'), act: run(() => arrangeImage(editor, 'backward', zoom)) },
+        { kind: 'item', id: 'behind', label: t('img.sendBehind'), act: run(() => arrangeImage(editor, 'behind', zoom)) },
+      ],
+    },
+    { kind: 'sep' },
+    href
+      ? {
+          kind: 'item',
+          id: 'link',
+          label: t('ctx.link'),
+          icon: <LinkIcon size={16} />,
+          sub: [
+            { kind: 'item', id: 'editLink', label: t('ctx.editLink'), act: run(() => app.openModal({ kind: 'link' })) },
+            { kind: 'item', id: 'openLink', label: t('ctx.openLink'), act: run(() => void (desktop?.openExternal ? desktop.openExternal(href) : window.open(href))) },
+            { kind: 'item', id: 'rmLink', label: t('ctx.removeLink'), act: run(() => editor.chain().focus().unsetLink().run()) },
+          ],
+        }
+      : { kind: 'item', id: 'link', label: t('ctx.insertLink'), icon: <LinkIcon size={16} />, hint: 'Ctrl+K', act: run(() => app.openModal({ kind: 'link' })) },
+    { kind: 'sep' },
+    { kind: 'item', id: 'saveAs', label: t('img.saveAs'), act: run(() => void saveAs()) },
+    { kind: 'sep' },
+    { kind: 'item', id: 'caption', label: t('img.insertCaption'), icon: <Captions size={17} />, act: run(() => app.openModal({ kind: 'caption' })) },
+    {
+      kind: 'item',
+      id: 'wrap',
+      label: t('img.wrapBtn'),
+      icon: <WrapIconSmall mode={img.attrs.wrap} />,
+      sub: [
+        ...WRAP_MODES.map((m): CItem => ({ kind: 'item', id: `w-${m}`, label: t(`img.wrap.${m}` as TKey), icon: <WrapIconSmall mode={m} />, act: run(() => setWrap(editor, m, zoom)) })),
+        { kind: 'item', id: 'wMore', label: t('img.moreLayout'), act: run(() => app.openModal({ kind: 'imageLayout', tab: 'wrap' })) },
+      ],
+    },
+    { kind: 'sep' },
+    { kind: 'item', id: 'alt', label: t('img.viewAlt'), icon: <ScanText size={17} />, act: run(() => app.openModal({ kind: 'altText' })) },
+    { kind: 'item', id: 'sizePos', label: t('img.sizePos'), icon: <Scaling size={17} />, act: run(() => app.openModal({ kind: 'imageLayout', tab: 'size' })) },
+  ];
+  return L;
+}
 /** Gắn vào App: nghe sự kiện chuột phải và vẽ menu khi bấm trong vùng soạn thảo. */
 export function ContextMenu({ app }: { app: AppApi }) {
   const [ctx, setCtx] = useState<ContextParams | null>(null);
   const inEditor = useRef(false);
+  const appRef = useRef(app);
+  appRef.current = app;
   const tbRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ tb: { left: number; top: number }; menu: { left: number; top: number } } | null>(null);
@@ -444,7 +595,15 @@ export function ContextMenu({ app }: { app: AppApi }) {
     // Sự kiện contextmenu của trang tới trước sự kiện của Electron: ghi lại là bấm trong vùng soạn thảo hay không.
     const onDom = (e: MouseEvent) => {
       const el = e.target as HTMLElement;
-      inEditor.current = !!el.closest?.('.ProseMirror');
+      const onFrame = !!el.closest?.('.img-ov');
+      inEditor.current = !!el.closest?.('.ProseMirror') || onFrame;
+      // Chuột phải vào ảnh: chọn ảnh rồi hiện menu dành cho ảnh (như Word).
+      const imgEl = el instanceof HTMLImageElement && el.closest('.ProseMirror') ? el : null;
+      if (imgEl) {
+        const view = appRef.current.editor.view;
+        const p = view.posAtDOM(imgEl, 0);
+        if (view.state.doc.nodeAt(p)?.type.name === 'image') view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, p)));
+      }
       if (!desktop?.onContextMenu && inEditor.current) {
         e.preventDefault();
         setCtx({ x: e.clientX, y: e.clientY, misspelledWord: '', suggestions: [], linkURL: '', editFlags: { canCut: true, canCopy: true, canPaste: true } });
@@ -519,7 +678,7 @@ export function ContextMenu({ app }: { app: AppApi }) {
   return createPortal(
     <div className="cm-layer">
       <div ref={tbRef} className="cm-float" style={pos ? pos.tb : { left: -9999, top: -9999 }}>
-        <MiniToolbar app={app} close={close} />
+        {selectedImage(app.editor) ? <ImageMiniToolbar app={app} close={close} /> : <MiniToolbar app={app} close={close} />}
       </div>
       <div ref={menuRef} className="cm-float" style={pos ? pos.menu : { left: -9999, top: -9999 }}>
         <MenuView app={app} ctx={ctx} close={close} />
