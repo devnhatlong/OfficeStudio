@@ -1,5 +1,5 @@
 // Đọc lịch sử bộ nhớ tạm của Windows (Win+V) và in JSON ra stdout (UTF-8):
-// { "enabled": bool, "items": [ { "text", "html", "image" (base64), "type" } ] } — tối đa N mục, mới nhất trước.
+// { "enabled": bool, "items": [ { "text", "html", "image" (base64), "type" } ] } - tối đa N mục, mới nhất trước.
 // Được biên dịch tại máy người dùng bằng csc.exe của .NET Framework (xem electron/main.cjs).
 using System;
 using System.Text;

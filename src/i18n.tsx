@@ -140,7 +140,12 @@ const vi = {
   'color.theme': 'Màu chủ đề',
   'color.standard': 'Màu chuẩn',
   'color.more': 'Màu khác...',
-  'g.paragraph': 'Đoạn văn',
+  'cp.t0': 'Trắng, Nền 1', 'cp.t1': 'Đen, Văn bản 1', 'cp.t2': 'Xám, Nền 2', 'cp.t3': 'Xanh xám, Văn bản 2', 'cp.t4': 'Xanh lam, Nhấn 1',
+  'cp.t5': 'Cam, Nhấn 2', 'cp.t6': 'Xám, Nhấn 3', 'cp.t7': 'Vàng kim, Nhấn 4', 'cp.t8': 'Xanh dương, Nhấn 5', 'cp.t9': 'Xanh lá, Nhấn 6',
+  'cp.s0': 'Đỏ sẫm', 'cp.s1': 'Đỏ', 'cp.s2': 'Cam', 'cp.s3': 'Vàng', 'cp.s4': 'Xanh lá nhạt', 'cp.s5': 'Xanh lá', 'cp.s6': 'Xanh dương nhạt', 'cp.s7': 'Xanh dương', 'cp.s8': 'Xanh đậm', 'cp.s9': 'Tím',
+  'cp.lighter': 'Sáng hơn {v}%', 'cp.darker': 'Tối hơn {v}%',
+  'cp.recent': 'Màu gần đây', 'cp.gradient': 'Chuyển màu', 'cp.noGradient': 'Không chuyển màu', 'cp.light': 'Biến thể sáng', 'cp.dark': 'Biến thể tối',
+  'cp.custom': 'Màu tùy chỉnh', 'cp.new': 'Mới', 'cp.currentColor': 'Hiện tại',  'g.paragraph': 'Đoạn văn',
   'bullets': 'Dấu đầu dòng',
   'numbering': 'Đánh số',
   'outdent': 'Giảm thụt lề (Ctrl+Shift+M)',
@@ -148,6 +153,11 @@ const vi = {
   'sort': 'Sắp xếp các đoạn đã chọn',
   'sort.az': 'Sắp xếp A → Z',
   'sort.za': 'Sắp xếp Z → A',
+  'ml.title': 'Danh sách nhiều cấp',
+  'ml.library': 'Thư viện danh sách',
+  'ml.none': 'Không có',
+  'ml.increase': 'Tăng cấp danh sách',
+  'ml.decrease': 'Giảm cấp danh sách',
   'marks': 'Hiện/ẩn dấu định dạng',
   'align.left': 'Căn trái (Ctrl+L)',
   'align.center': 'Căn giữa (Ctrl+E)',
@@ -363,8 +373,8 @@ const vi = {
   'sb.languageTip': 'Ngôn ngữ giao diện',
 
   // Thước
-  'ruler.left': 'Lề trái: {v} cm — kéo để thay đổi',
-  'ruler.right': 'Lề phải: {v} cm — kéo để thay đổi',
+  'ruler.left': 'Lề trái: {v} cm - kéo để thay đổi',
+  'ruler.right': 'Lề phải: {v} cm - kéo để thay đổi',
   'ruler.indent': 'Thụt lề trái',
 
   // Màn hình Tệp
@@ -530,12 +540,12 @@ const vi = {
   'tabs.align.right': 'Phải',
   'tabs.align.decimal': 'Thập phân',
   'tabs.align.bar': 'Gạch đứng',
-  'tabs.selector': 'Tab {type} — bấm để đổi loại tab, rồi bấm lên thước để đặt',
+  'tabs.selector': 'Tab {type} - bấm để đổi loại tab, rồi bấm lên thước để đặt',
   'tabs.clickToSet': 'Bấm để đặt điểm dừng tab',
   'ruler.first': 'Thụt lề dòng đầu',
   'ruler.hanging': 'Thụt lề treo',
-  'ruler.top': 'Lề trên: {v} cm — kéo để thay đổi',
-  'ruler.bottom': 'Lề dưới: {v} cm — kéo để thay đổi',
+  'ruler.top': 'Lề trên: {v} cm - kéo để thay đổi',
+  'ruler.bottom': 'Lề dưới: {v} cm - kéo để thay đổi',
   'ruler.indentRight': 'Thụt lề phải',
   'dlg.pageSetup': 'Thiết lập trang',
   'dlg.margins': 'Lề',
@@ -720,7 +730,12 @@ const en: Record<TKey, string> = {
   'color.theme': 'Theme Colors',
   'color.standard': 'Standard Colors',
   'color.more': 'More Colors...',
-  'g.paragraph': 'Paragraph',
+  'cp.t0': 'White, Background 1', 'cp.t1': 'Black, Text 1', 'cp.t2': 'Gray, Background 2', 'cp.t3': 'Blue-Gray, Text 2', 'cp.t4': 'Blue, Accent 1',
+  'cp.t5': 'Orange, Accent 2', 'cp.t6': 'Gray, Accent 3', 'cp.t7': 'Gold, Accent 4', 'cp.t8': 'Blue, Accent 5', 'cp.t9': 'Green, Accent 6',
+  'cp.s0': 'Dark Red', 'cp.s1': 'Red', 'cp.s2': 'Orange', 'cp.s3': 'Yellow', 'cp.s4': 'Light Green', 'cp.s5': 'Green', 'cp.s6': 'Light Blue', 'cp.s7': 'Blue', 'cp.s8': 'Dark Blue', 'cp.s9': 'Purple',
+  'cp.lighter': 'Lighter {v}%', 'cp.darker': 'Darker {v}%',
+  'cp.recent': 'Recent Colors', 'cp.gradient': 'Gradient', 'cp.noGradient': 'No Gradient', 'cp.light': 'Light Variations', 'cp.dark': 'Dark Variations',
+  'cp.custom': 'Custom Color', 'cp.new': 'New', 'cp.currentColor': 'Current',  'g.paragraph': 'Paragraph',
   'bullets': 'Bullets',
   'numbering': 'Numbering',
   'outdent': 'Decrease Indent (Ctrl+Shift+M)',
@@ -728,6 +743,11 @@ const en: Record<TKey, string> = {
   'sort': 'Sort selected paragraphs',
   'sort.az': 'Sort A → Z',
   'sort.za': 'Sort Z → A',
+  'ml.title': 'Multilevel List',
+  'ml.library': 'List Library',
+  'ml.none': 'None',
+  'ml.increase': 'Increase List Level',
+  'ml.decrease': 'Decrease List Level',
   'marks': 'Show/Hide formatting marks',
   'align.left': 'Align Left (Ctrl+L)',
   'align.center': 'Center (Ctrl+E)',
@@ -935,8 +955,8 @@ const en: Record<TKey, string> = {
   'sb.zoomDialog': 'Zoom...',
   'sb.languageTip': 'Display language',
 
-  'ruler.left': 'Left margin: {v} cm — drag to change',
-  'ruler.right': 'Right margin: {v} cm — drag to change',
+  'ruler.left': 'Left margin: {v} cm - drag to change',
+  'ruler.right': 'Right margin: {v} cm - drag to change',
   'ruler.indent': 'Left indent',
 
   'bs.back': 'Back to document (Esc)',
@@ -1099,12 +1119,12 @@ const en: Record<TKey, string> = {
   'tabs.align.right': 'Right',
   'tabs.align.decimal': 'Decimal',
   'tabs.align.bar': 'Bar',
-  'tabs.selector': '{type} Tab — click to change the tab type, then click the ruler to set it',
+  'tabs.selector': '{type} Tab - click to change the tab type, then click the ruler to set it',
   'tabs.clickToSet': 'Click to set a tab stop',
   'ruler.first': 'First line indent',
   'ruler.hanging': 'Hanging indent',
-  'ruler.top': 'Top margin: {v} cm — drag to change',
-  'ruler.bottom': 'Bottom margin: {v} cm — drag to change',
+  'ruler.top': 'Top margin: {v} cm - drag to change',
+  'ruler.bottom': 'Bottom margin: {v} cm - drag to change',
   'ruler.indentRight': 'Right indent',
   'dlg.pageSetup': 'Page Setup',
   'dlg.margins': 'Margins',
@@ -1177,7 +1197,7 @@ interface I18n {
   setLang: (l: Lang) => void;
 }
 
-const Ctx = createContext<I18n>({ lang: 'vi', t: makeT('vi'), setLang: () => {} });
+const Ctx = createContext<I18n>({ lang: 'vi', t: makeT('vi'), setLang: () => { } });
 
 export function I18nProvider({ value, children }: { value: I18n; children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

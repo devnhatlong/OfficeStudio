@@ -243,6 +243,17 @@ function numberingConfig() {
       })),
     });
   }
+  // Kiểu pháp lý 1. 1.1. 1.1.1.
+  config.push({
+    reference: 'num-legal',
+    levels: Array.from({ length: 9 }, (_, l) => ({
+      level: l,
+      format: LevelFormat.DECIMAL,
+      text: Array.from({ length: l + 1 }, (_, i) => `%${i + 1}`).join('.') + '.',
+      alignment: AlignmentType.LEFT,
+      style: { paragraph: { indent: { left: 720 * (l + 1), hanging: 360 + 180 * Math.min(l, 3) } } },
+    })),
+  });
   for (const [key, ch] of Object.entries(BULLETS)) {
     const chars = [ch, '◦', '▪'];
     config.push({
@@ -281,8 +292,11 @@ function blocks(nodes: JSONContent[] | undefined, ctx: Ctx, list?: ListCtx, extr
       case 'bulletList':
       case 'orderedList': {
         const style = attrs.listStyle as string | null;
-        const reference =
-          n.type === 'bulletList'
+        // Danh sách con của danh sách kiểu pháp lý thừa hưởng 1.1. 1.1.1.
+        const legal = n.type === 'orderedList' && (attrs.multilevel === 'legal' || (list?.reference === 'num-legal' && !style));
+        const reference = legal
+          ? 'num-legal'
+          : n.type === 'bulletList'
             ? `bul-${style && BULLETS[style] ? style : 'disc'}`
             : `num-${style && LIST_FORMATS[style] ? style : 'decimal'}`;
         const level = list ? list.level + 1 : 0;

@@ -60,7 +60,7 @@ export const MARGIN_PRESETS: { id: MarginPresetId; m: Margins; mirror?: boolean 
   { id: 'office2003', m: { top: 2.54, right: 3.18, bottom: 2.54, left: 3.18 } },
 ];
 
-/** Thiết lập lề (lề + đối xứng) — dùng cho mẫu và "Thiết lập Tùy chỉnh Gần nhất". */
+/** Thiết lập lề (lề + đối xứng) - dùng cho mẫu và "Thiết lập Tùy chỉnh Gần nhất". */
 export interface MarginSetting {
   m: Margins;
   mirror?: boolean;
@@ -72,7 +72,7 @@ export const sameMargins = (a: MarginSetting, b: MarginSetting) =>
 export const findPreset = (p: PageSettings) => MARGIN_PRESETS.find((x) => sameMargins(x, { m: p.margins, mirror: p.mirror }));
 
 /**
- * Lề thực tế dùng để dàn trang: lề + gáy sách (cộng vào lề trái — hoặc lề Trong khi đối xứng — hay lề trên).
+ * Lề thực tế dùng để dàn trang: lề + gáy sách (cộng vào lề trái - hoặc lề Trong khi đối xứng - hay lề trên).
  */
 export function layoutMargins(p: PageSettings): Margins {
   const g = p.gutter || 0;
@@ -112,7 +112,7 @@ export function pageSizeCm(p: PageSettings) {
   return p.orientation === 'portrait' ? { w: d.w, h: d.h } : { w: d.h, h: d.w };
 }
 
-/** Khổ chuẩn trùng kích thước (cm, chiều dọc) — hoặc 'Custom'. */
+/** Khổ chuẩn trùng kích thước (cm, chiều dọc) - hoặc 'Custom'. */
 export function matchPaper(w: number, h: number): PaperKey {
   const [pw, ph] = [Math.min(w, h), Math.max(w, h)];
   return STD_PAPERS.find((k) => Math.abs(PAPERS[k].w - pw) < 0.1 && Math.abs(PAPERS[k].h - ph) < 0.1) ?? 'Custom';

@@ -234,7 +234,7 @@ input, select { font: inherit; color: inherit; }
 /* ---------- Khung nổi / menu ---------- */
 .popup {
   position: fixed;
-  z-index: 1000;
+  z-index: 2100; /* trên cả hộp thoại (2000) */
   background: #fff;
   border: 1px solid #d3d6d2;
   border-radius: 8px;
@@ -256,13 +256,6 @@ input, select { font: inherit; color: inherit; }
 .margin-item { display: flex; flex-direction: column; }
 .margin-item small { color: var(--muted); }
 
-.palette { padding: 2px; width: 232px; }
-.palette-none { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; padding: 5px 6px; border-radius: 4px; cursor: pointer; }
-.palette-none:hover { background: var(--accent-hover); }
-.palette-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; padding: 2px 6px 6px; }
-.palette-grid.shades { gap: 0 3px; }
-.swatch { width: 18px; height: 18px; border: 1px solid rgba(0, 0, 0, 0.15); border-radius: 2px; cursor: pointer; padding: 0; display: inline-block; flex: none; }
-.swatch:hover { outline: 2px solid var(--accent); outline-offset: 0; z-index: 1; }
 
 .list-gallery { display: grid; grid-template-columns: repeat(3, 72px); gap: 6px; padding: 6px; }
 .list-sample { height: 76px; border: 1px solid #dfe1dd; background: #fff; border-radius: 4px; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 0 8px; cursor: pointer; }
@@ -438,21 +431,21 @@ button.sb-item:hover { background: #e4e6e2; }
 .bs-secondary { background: #fff; border: 1px solid #c9ccc8; }
 .bs-secondary:hover { background: var(--accent-hover); }
 /* ---------- Menu Tô sáng (kiểu Word) ---------- */
-.popup.hl-popup { padding: 0; width: 286px; }
+.popup.hl-popup { padding: 0; width: max-content; min-width: 180px; }
 .hl-menu { display: flex; flex-direction: column; }
-.hl-hc { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; font-size: 13px; border-bottom: 1px solid #e3e5e1; }
-.hl-switch { display: inline-flex; align-items: center; gap: 6px; width: 64px; height: 26px; border: 1px solid #5f6561; border-radius: 13px; background: #fff; padding: 0 3px; cursor: pointer; position: relative; }
-.hl-knob { width: 18px; height: 18px; border-radius: 50%; background: #5f6561; transition: transform 0.15s; flex: none; }
-.hl-state { font-size: 12px; }
+.hl-hc { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; font-size: 12px; white-space: nowrap; border-bottom: 1px solid #e3e5e1; }
+.hl-switch { display: inline-flex; align-items: center; gap: 3px; width: 40px; height: 20px; border: 1px solid #5f6561; border-radius: 10px; background: #fff; padding: 0 2px; cursor: pointer; position: relative; flex: none; }
+.hl-knob { width: 14px; height: 14px; border-radius: 50%; background: #5f6561; transition: transform 0.15s; flex: none; }
+.hl-state { font-size: 10px; line-height: 1; }
 .hl-switch.on { background: var(--accent); border-color: var(--accent); color: #fff; flex-direction: row-reverse; }
 .hl-switch.on .hl-knob { background: #fff; }
-.hl-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; padding: 10px 12px 12px; border-bottom: 1px solid #e3e5e1; }
-.hl-swatch { height: 38px; border: 1px solid rgba(0, 0, 0, 0.25); border-radius: 2px; cursor: pointer; padding: 0; }
+.hl-grid { display: grid; grid-template-columns: repeat(5, 26px); justify-content: center; gap: 6px; padding: 9px 10px 10px; border-bottom: 1px solid #e3e5e1; }
+.hl-swatch { height: 26px; border: 1px solid rgba(0, 0, 0, 0.25); border-radius: 2px; cursor: pointer; padding: 0; }
 .hl-swatch:hover { outline: 2px solid #3d3d3d; outline-offset: 1px; }
 .hl-swatch.current { outline: 2px solid var(--accent); outline-offset: 1px; }
-.hl-row { display: flex; align-items: center; gap: 14px; width: 100%; border: 0; background: transparent; text-align: left; padding: 10px 12px; font-size: 13px; cursor: pointer; }
+.hl-row { display: flex; align-items: center; gap: 10px; width: 100%; height: 30px; border: 0; background: transparent; text-align: left; padding: 0 10px; font-size: 12px; cursor: pointer; }
 .hl-row:hover:not(:disabled) { background: #eef0ed; }
-.hl-none-box { width: 24px; height: 24px; border: 1px solid #d0d3cf; background: #fff; flex: none; }
+.hl-none-box { width: 16px; height: 16px; border: 1px solid #d0d3cf; background: #fff; flex: none; }
 .hl-stop { justify-content: center; border-top: 1px solid #e3e5e1; }
 .hl-stop:disabled { color: #a0a5a1; cursor: default; }
 /* Con trỏ "bút tô sáng" */
@@ -473,7 +466,7 @@ button.sb-item:hover { background: #e4e6e2; }
 .clip-kind { color: #4d534f; flex: none; margin-top: 1px; }
 .clip-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; line-height: 1.4; word-break: break-word; white-space: pre-wrap; }
 .clip-thumb { max-width: 150px; max-height: 80px; border: 1px solid #c9ccc8; background: #fff; }
-.clip-del { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border: 0; background: transparent; border-radius: 3px; display: none; place-items: center; cursor: pointer; color: #555; }
+.clip-del { padding: 0; position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border: 0; background: transparent; border-radius: 3px; display: none; place-items: center; cursor: pointer; color: #555; }
 .clip-item:hover .clip-del { display: grid; }
 .clip-del:hover { background: #e2e5e1; }
 .clip-empty { display: flex; flex-direction: column; align-items: center; text-align: center; color: var(--muted); padding: 30px 16px; gap: 6px; }
@@ -596,7 +589,7 @@ button.sb-item:hover { background: #e4e6e2; }
 .modal-backdrop { position: fixed; inset: 0; background: rgba(20, 24, 22, 0.28); display: grid; place-items: center; z-index: 2000; animation: pop 0.1s ease-out; }
 .modal { background: #fff; border-radius: 10px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); max-width: calc(100vw - 40px); display: flex; flex-direction: column; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 6px 18px; font-size: 14px; font-weight: 600; }
-.icon-close { border: 0; background: transparent; width: 28px; height: 28px; border-radius: 4px; display: grid; place-items: center; cursor: pointer; }
+.icon-close { padding: 0; border: 0; background: transparent; width: 28px; height: 28px; border-radius: 4px; display: grid; place-items: center; cursor: pointer; }
 .icon-close:hover { background: #eef0ec; }
 .modal-body { padding: 6px 18px 12px; display: flex; flex-direction: column; gap: 10px; }
 .modal-foot { display: flex; gap: 8px; padding: 10px 18px 16px; }
@@ -704,3 +697,65 @@ legend { color: var(--muted); padding: 0 4px; }
   .ProseMirror .page-break::after, .ProseMirror p::after, .ProseMirror h1::after, .ProseMirror h2::after, .ProseMirror h3::after { content: none !important; }
   .ProseMirror .column-resize-handle, .ProseMirror .selectedCell::after { display: none !important; }
 }
+
+/* Danh sách nhiều cấp */
+.ml-gallery { grid-template-columns: repeat(2, 96px); }
+.ml-gallery .list-sample { height: 84px; }
+.ml-gallery .list-sample b { min-width: 26px; }
+.list-sample.ml-none { align-items: center; font-size: 12px; color: var(--text); }
+
+
+/* ---------- Bảng màu dùng chung (ColorPicker) ---------- */
+.popup.cp-popup { padding: 0; min-width: 0; }
+.cp { width: 258px; display: flex; flex-direction: column; font-size: 13px; padding-bottom: 4px; }
+.cp-hc { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 8px 10px; border-bottom: 1px solid #e3e5e1; }
+.cp-row { display: flex; align-items: center; gap: 10px; width: 100%; height: 30px; border: 0; background: transparent; text-align: left; padding: 0 10px; font-size: 13px; cursor: pointer; position: relative; }
+.cp-row:hover, .cp-row.open { background: #eef0ed; }
+.cp-empty { margin: 4px 0; }
+.cp-empty.current { background: #eaecea; }
+.cp-empty.current:hover { background: #e2e4e1; }
+.cp-box { width: 16px; height: 16px; flex: none; border: 1px solid #b9bcb8; }
+.cp-box.auto { background: #000; border-color: #000; }
+.cp-box.none { background: #fff; }
+.cp-box.gradient { background: linear-gradient(135deg, #fafafa, #8c8c8c); border-color: #8c8c8c; }
+.cp-sec { border-top: 1px solid #e3e5e1; padding: 0 10px 10px; }
+.cp-title { font-weight: 600; font-size: 12px; padding: 8px 0 7px; color: #242424; }
+.cp-grid { display: grid; grid-template-columns: repeat(10, 20px); gap: 4px; }
+.cp-shades { margin-top: 8px; }
+.cp-col { display: flex; flex-direction: column; border: 1px solid #e1e3e0; }
+.cp-swatch { width: 20px; height: 20px; padding: 0; border: 1px solid #e1e3e0; cursor: pointer; display: block; position: relative; }
+.cp-col .cp-swatch { width: 18px; height: 19px; border: 0; }
+.cp-swatch:hover:not(:disabled) { outline: 1px solid #e3a21a; outline-offset: 0; box-shadow: inset 0 0 0 1px #fff3cf; z-index: 1; }
+.cp-swatch.current { outline: 1px solid #c26c00; box-shadow: inset 0 0 0 1px #fff; z-index: 1; }
+.cp-swatch.hidden { visibility: hidden; }
+.cp-foot { border-top: 1px solid #e3e5e1; padding-top: 4px; }
+.cp-glyph { flex: none; margin: 0 -2px; }
+.cp-arrow { margin-left: auto; color: #555; }
+.cp-sub-wrap { position: relative; }
+.popup.cp-submenu { position: absolute; left: 100%; bottom: -4px; margin-left: 2px; padding: 4px 0 8px; width: 186px; min-width: 0; animation: none; }
+.cp-submenu .cp-title { padding: 8px 10px 6px; }
+.cp-grads { display: grid; grid-template-columns: repeat(4, 38px); gap: 6px; padding: 0 10px; }
+.cp-grad { height: 38px; border: 1px solid #e1e3e0; background: #fff; padding: 0; cursor: pointer; display: grid; place-items: center; }
+.cp-grad:hover { outline: 1px solid #e3a21a; }
+.cp-grad span { font: 700 28px/1 'Segoe UI', sans-serif; background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+/* Màu khác... */
+.cp-more { padding: 0 10px 10px; }
+.cp-more-body { display: flex; gap: 8px; }
+.cp-sv { position: relative; flex: 1; height: 150px; border: 1px solid #c9ccc8; cursor: crosshair; background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent) !important; }
+.cp-sv { background-blend-mode: normal; }
+.cp-sv span { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000; pointer-events: none; }
+.cp-hue { position: relative; width: 16px; height: 150px; border: 1px solid #c9ccc8; cursor: ns-resize; background: linear-gradient(to bottom, #f00, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00); }
+.cp-hue span { position: absolute; left: -4px; right: -4px; height: 4px; margin-top: -2px; border: 1px solid #000; background: #fff; pointer-events: none; }
+.cp-more-fields { display: grid; grid-template-columns: 1.6fr 1fr 1fr 1fr; gap: 6px; margin-top: 10px; }
+.cp-more-fields label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: #555; }
+.cp-more-fields input { width: 100%; height: 24px; border: 1px solid #c9ccc8; border-radius: 3px; padding: 0 4px; font: inherit; font-size: 12px; color: #222; }
+.cp-more-preview { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 11px; color: #555; }
+.cp-more-preview div { display: flex; flex-direction: column; border: 1px solid #9a9d99; }
+.cp-more-preview i { width: 48px; height: 16px; }
+.cp-more-btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+.cp-more-btns button { min-width: 64px; height: 26px; }
+/* Nút chọn màu trong hộp thoại */
+.cp-button { display: inline-flex; align-items: center; gap: 6px; height: 26px; min-width: 130px; padding: 0 6px; border: 1px solid #c9ccc8; border-radius: 4px; background: #fff; cursor: pointer; }
+.cp-button:hover, .cp-button.open { border-color: #9da19c; }
+.cp-button-sw { width: 28px; height: 14px; border: 1px solid #9a9d99; flex: none; }
+.cp-button-lbl { flex: 1; text-align: left; font-size: 12px; }

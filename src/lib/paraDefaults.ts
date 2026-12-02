@@ -1,4 +1,4 @@
-// Định dạng đoạn văn mặc định (kiểu "Normal") — đặt bằng nút "Đặt làm Mặc định" trong hộp thoại Đoạn văn.
+// Định dạng đoạn văn mặc định (kiểu "Normal") - đặt bằng nút "Đặt làm Mặc định" trong hộp thoại Đoạn văn.
 // Áp dụng cho các đoạn văn thường ở cấp cao nhất không có định dạng trực tiếp (định dạng trực tiếp vẫn ưu tiên hơn).
 
 export interface ParaDefaults {

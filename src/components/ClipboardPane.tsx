@@ -1,5 +1,5 @@
 // Ngăn "Bộ nhớ tạm" (giống Office Clipboard của Word): tối đa 24 mục để dán lại bất kỳ lúc nào.
-// Nguồn dữ liệu: lịch sử bộ nhớ tạm của Windows (Win+V) nếu đang bật — giống những gì Word hiển thị;
+// Nguồn dữ liệu: lịch sử bộ nhớ tạm của Windows (Win+V) nếu đang bật - giống những gì Word hiển thị;
 // nếu không, ứng dụng tự thu thập các lần Sao chép/Cắt và nội dung chép từ chương trình khác.
 import { useEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';

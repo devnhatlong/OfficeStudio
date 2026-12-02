@@ -185,6 +185,16 @@ export const ParagraphFormat = Extension.create({
           },
         },
       },
+      {
+        types: ['orderedList'],
+        attributes: {
+          multilevel: {
+            default: null,
+            parseHTML: (el) => (el.getAttribute('data-ml') === 'legal' ? 'legal' : null),
+            renderHTML: (a) => (a.multilevel ? { 'data-ml': a.multilevel } : {}),
+          },
+        },
+      },
     ];
   },
 
@@ -315,6 +325,28 @@ export const DocImage = Image.extend({
   },
 }).configure({ inline: false, allowBase64: true });
 
+/** Chữ chuyển màu (Màu phông chữ ▸ Chuyển màu): gradient tô lên nét chữ. Xuất docx giữ màu đơn. */
+const TextGradient = Extension.create({
+  name: 'textGradient',
+  addGlobalAttributes() {
+    return [
+      {
+        types: ['textStyle'],
+        attributes: {
+          gradient: {
+            default: null,
+            parseHTML: (el) => (el.style.backgroundImage.includes('gradient') ? el.style.backgroundImage : null),
+            renderHTML: (a) =>
+              a.gradient
+                ? { style: `background-image:${a.gradient};-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent` }
+                : {},
+          },
+        },
+      },
+    ];
+  },
+});
+
 export function buildExtensions(layout: PageLayout, tabConfig: TabConfig) {
   return [
     StarterKit.configure({
@@ -322,6 +354,7 @@ export function buildExtensions(layout: PageLayout, tabConfig: TabConfig) {
       link: { openOnClick: false, autolink: true, defaultProtocol: 'https' },
     }),
     TextStyleKit.configure({ lineHeight: false, backgroundColor: false }),
+    TextGradient,
     Highlight.configure({ multicolor: true }),
     TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
     Subscript,

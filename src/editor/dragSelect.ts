@@ -1,6 +1,6 @@
 // Bôi đen bằng chuột khi con trỏ ra khỏi tờ giấy (vùng xám, phía trên/dưới, thước kẻ...):
 // trình duyệt không xác định được vị trí nên bôi sai. Ta quy toạ độ chuột về điểm gần nhất
-// bên trong vùng chữ rồi đặt lại vùng chọn — giống Word.
+// bên trong vùng chữ rồi đặt lại vùng chọn - giống Word.
 import { Extension } from '@tiptap/react';
 import { Plugin, TextSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';

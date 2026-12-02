@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import type { AppApi, ModalState } from '../appTypes';
 import { Modal, SpinField } from './ui';
+import { ColorButton } from './ColorPicker';
 import { PageSetupDialog } from './PageSetupDialog';
 import { PasteDefaultsDialog, PasteSpecialDialog } from './PasteMenu';
 import { TabsDialog } from './TabsDialog';
@@ -187,7 +188,7 @@ function FontDialog({ app, close }: Props) {
   const ts = editor.getAttributes('textStyle');
   const [font, setFont] = useState(currentFontFamily(editor));
   const [size, setSize] = useState(currentFontSize(editor));
-  const [color, setColor] = useState<string>(ts.color ?? '#000000');
+  const [color, setColor] = useState<string | null>(ts.color ?? null);
   const [marks, setMarks] = useState({
     bold: editor.isActive('bold'),
     italic: editor.isActive('italic'),
@@ -197,7 +198,9 @@ function FontDialog({ app, close }: Props) {
     superscript: editor.isActive('superscript'),
   });
   const ok = () => {
-    const c = editor.chain().focus().setFontFamily(font.includes(' ') ? `'${font}'` : font).setColor(color);
+    const c = editor.chain().focus().setFontFamily(font.includes(' ') ? `'${font}'` : font);
+    if (color) c.setColor(color);
+    else c.unsetColor();
     for (const [k, v] of Object.entries(marks)) (v ? c.setMark(k) : c.unsetMark(k));
     c.run();
     setFontSize(editor, size);
@@ -235,7 +238,7 @@ function FontDialog({ app, close }: Props) {
         </label>
       </div>
       <label className="field inline">
-        {t('dlg.fontColor')} <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
+        {t('dlg.fontColor')} <ColorButton value={color} onChange={setColor} />
       </label>
       <fieldset>
         <legend>{t('dlg.effects')}</legend>
@@ -252,7 +255,7 @@ function FontDialog({ app, close }: Props) {
         style={{
           fontFamily: `'${font}'`,
           fontSize: `${size}pt`,
-          color,
+          color: color ?? '#000',
           fontWeight: marks.bold ? 700 : 400,
           fontStyle: marks.italic ? 'italic' : 'normal',
           textDecoration: [marks.underline && 'underline', marks.strike && 'line-through'].filter(Boolean).join(' '),

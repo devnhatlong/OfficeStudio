@@ -200,53 +200,6 @@ export function MenuItem({ icon, label, hint, onClick, checked, disabled }: { ic
 export const MenuSep = () => <div className="menu-sep" />;
 export const MenuTitle = ({ children }: { children: ReactNode }) => <div className="menu-title">{children}</div>;
 
-// ---------- Bảng màu ----------
-const THEME = ['#ffffff', '#000000', '#e7e6e6', '#44546a', '#4472c4', '#ed7d31', '#a5a5a5', '#ffc000', '#5b9bd5', '#70ad47'];
-const STANDARD = ['#c00000', '#ff0000', '#ffc000', '#ffff00', '#92d050', '#00b050', '#00b0f0', '#0070c0', '#002060', '#7030a0'];
-
-function mix(hex: string, target: number, amount: number) {
-  const n = parseInt(hex.slice(1), 16);
-  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (target - v) * amount));
-  return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
-}
-const SHADES = [
-  (c: string) => mix(c, 255, 0.8),
-  (c: string) => mix(c, 255, 0.6),
-  (c: string) => mix(c, 255, 0.4),
-  (c: string) => mix(c, 0, 0.25),
-  (c: string) => mix(c, 0, 0.5),
-];
-
-export function ColorPalette({ onPick, noneLabel, simple }: { onPick: (c: string | null) => void; noneLabel?: string; simple?: string[] }) {
-  const t = useT();
-  const input = useRef<HTMLInputElement>(null);
-  const swatch = (c: string) => <button key={c} type="button" className="swatch" title={c} style={{ background: c }} onMouseDown={keepFocus} onClick={() => onPick(c)} />;
-  return (
-    <div className="palette">
-      <button type="button" className="palette-none" onMouseDown={keepFocus} onClick={() => onPick(null)}>
-        <span className="swatch" style={{ background: 'linear-gradient(135deg,#fff 45%,#d33 46%,#d33 54%,#fff 55%)' }} />
-        {noneLabel ?? t('color.auto')}
-      </button>
-      {simple ? (
-        <div className="palette-grid">{simple.map(swatch)}</div>
-      ) : (
-        <>
-          <div className="menu-title">{t('color.theme')}</div>
-          <div className="palette-grid">{THEME.map(swatch)}</div>
-          <div className="palette-grid shades">{SHADES.flatMap((f) => THEME.map((c) => swatch(f(c))))}</div>
-          <div className="menu-title">{t('color.standard')}</div>
-          <div className="palette-grid">{STANDARD.map(swatch)}</div>
-          <button type="button" className="palette-none" onMouseDown={keepFocus} onClick={() => input.current?.click()}>
-            <span className="swatch" style={{ background: 'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)' }} />
-            {t('color.more')}
-          </button>
-          <input ref={input} type="color" className="hidden-input" onChange={(e) => onPick(e.target.value)} />
-        </>
-      )}
-    </div>
-  );
-}
-
 // ---------- Hộp thoại ----------
 export function Modal({ title, onClose, children, footer, width = 420 }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number }) {
   const t = useT();

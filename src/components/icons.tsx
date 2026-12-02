@@ -99,6 +99,113 @@ export const HighlighterGlyph = () => (
   </Glyph>
 );
 
+// ---------- Nhóm Đoạn văn (điểm nhấn xanh như Word) ----------
+const LINE = { stroke: INK, strokeWidth: 1.2, strokeLinecap: 'butt' as const };
+
+/** Các dòng kẻ ngang (đại diện văn bản). rows: [x1, x2, y]. */
+const Lines = ({ rows }: { rows: [number, number, number][] }) => (
+  <>
+    {rows.map(([a, b, y], i) => (
+      <line key={i} x1={a} x2={b} y1={y} y2={y} {...LINE} />
+    ))}
+  </>
+);
+
+export const BulletsIcon = () => (
+  <Glyph>
+    {[3, 9, 15].map((y) => (
+      <rect key={y} x="2" y={y} width="3" height="3" fill={BLUE} />
+    ))}
+    <Lines rows={[[7.5, 18, 4.5], [7.5, 18, 10.5], [7.5, 18, 16.5]]} />
+  </Glyph>
+);
+
+export const NumberingIcon = () => (
+  <Glyph>
+    {['1', '2', '3'].map((d, i) => (
+      <text key={d} x="1.6" y={6.6 + i * 6} fontFamily={FONT} fontSize="6.6" fontWeight="700" fill={BLUE}>
+        {d}
+      </text>
+    ))}
+    <Lines rows={[[7.5, 18, 4.5], [7.5, 18, 10.5], [7.5, 18, 16.5]]} />
+  </Glyph>
+);
+
+export const MultilevelIcon = () => (
+  <Glyph>
+    <text x="1.4" y="6.6" fontFamily={FONT} fontSize="6.6" fontWeight="700" fill={BLUE}>1</text>
+    <text x="5" y="12.4" fontFamily={FONT} fontSize="6.6" fontWeight="700" fill={BLUE}>a</text>
+    <text x="9" y="18.2" fontFamily={FONT} fontSize="6.6" fontWeight="700" fill={BLUE}>i</text>
+    <Lines rows={[[7, 18, 4.5], [10.5, 18, 10.5], [12.5, 18, 16.5]]} />
+  </Glyph>
+);
+
+export const OutdentIcon = () => (
+  <Glyph>
+    <Lines rows={[[2, 18, 3.5], [9, 18, 8], [9, 18, 12.5], [2, 18, 17]]} />
+    <path d="M7 10.2H2.2M4.6 7.8 2.2 10.2l2.4 2.4" fill="none" stroke={BLUE} strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+  </Glyph>
+);
+
+export const IndentIcon = () => (
+  <Glyph>
+    <Lines rows={[[2, 18, 3.5], [9, 18, 8], [9, 18, 12.5], [2, 18, 17]]} />
+    <path d="M2 10.2h4.8M4.4 7.8l2.4 2.4-2.4 2.4" fill="none" stroke={BLUE} strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+  </Glyph>
+);
+
+export const SortIcon = () => (
+  <Glyph>
+    <text x="1.5" y="8.6" fontFamily={FONT} fontSize="9" fontWeight="600" fill={BLUE}>A</text>
+    <text x="1.8" y="18.4" fontFamily={FONT} fontSize="9" fontWeight="600" fill={INK}>Z</text>
+    <path d="M14 2.5v14.5M11 14l3 3 3-3" fill="none" stroke={INK} strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+  </Glyph>
+);
+
+export const PilcrowIcon = () => (
+  <Glyph>
+    <path d="M14.5 3H8.6a3.6 3.6 0 0 0 0 7.2H10.2" fill={INK} stroke={INK} strokeWidth="1.1" />
+    <path d="M10.6 3v14M14 3v14" stroke={INK} strokeWidth="1.4" strokeLinecap="round" />
+  </Glyph>
+);
+
+const ALIGN_ROWS: Record<'left' | 'center' | 'right' | 'justify', [number, number, number][]> = {
+  left: [[2, 18, 3.5], [2, 13, 8], [2, 18, 12.5], [2, 13, 17]],
+  center: [[2, 18, 3.5], [5, 15, 8], [2, 18, 12.5], [5, 15, 17]],
+  right: [[2, 18, 3.5], [7, 18, 8], [2, 18, 12.5], [7, 18, 17]],
+  justify: [[2, 18, 3.5], [2, 18, 8], [2, 18, 12.5], [2, 18, 17]],
+};
+export const AlignIcon = ({ align }: { align: keyof typeof ALIGN_ROWS }) => (
+  <Glyph>
+    <Lines rows={ALIGN_ROWS[align]} />
+  </Glyph>
+);
+
+export const LineSpacingIcon = () => (
+  <Glyph>
+    <path d="M4 3v14M1.8 5.2 4 3l2.2 2.2M1.8 14.8 4 17l2.2-2.2" fill="none" stroke={BLUE} strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    <Lines rows={[[9, 18, 4], [9, 18, 8], [9, 18, 12], [9, 18, 16]]} />
+  </Glyph>
+);
+
+/** Xô sơn (tô nền đoạn văn) - thanh màu được vẽ bên dưới bởi ColorIcon. */
+export const ShadingGlyph = () => (
+  <Glyph size={18}>
+    <path d="M3.4 9.4 9 3.8l5.6 5.6-5.2 5.2a1.4 1.4 0 0 1-2 0L3.4 11.4a1.4 1.4 0 0 1 0-2z" fill="#fff" stroke={INK} strokeWidth="1.1" strokeLinejoin="round" />
+    <path d="M6.2 1.8 9 4.6" stroke={INK} strokeWidth="1.1" strokeLinecap="round" />
+    <path d="M14.6 9.4c.9 1.4 1.6 2.3 1.6 3.1a1.6 1.6 0 0 1-3.2 0c0-.8.7-1.7 1.6-3.1z" fill={BLUE} />
+  </Glyph>
+);
+
+/** Viền: ô vuông nét chấm, cạnh dưới nét liền. */
+export const BordersIcon = () => (
+  <Glyph>
+    <rect x="2.5" y="2.5" width="15" height="15" fill="none" stroke={INK} strokeWidth="1" strokeDasharray="1.2 1.4" />
+    <path d="M10 2.5v15M2.5 10h15" stroke={INK} strokeWidth="1" strokeDasharray="1.2 1.4" />
+    <path d="M2 17.5h16" stroke={INK} strokeWidth="1.4" />
+  </Glyph>
+);
+
 // ---------- Nhóm Bộ nhớ tạm ----------
 export function CutIcon({ size = 16 }: { size?: number }) {
   return (

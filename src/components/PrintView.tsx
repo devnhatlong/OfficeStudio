@@ -1,4 +1,4 @@
-// Màn hình In (trong Tệp): cài đặt bên trái, xem trước trang bên phải — bố cục giống Word.
+// Màn hình In (trong Tệp): cài đặt bên trái, xem trước trang bên phải - bố cục giống Word.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   BookOpen, ChevronDown, ChevronLeft, ChevronRight, Copy, File, Files, FileStack, Printer, RectangleHorizontal,
@@ -87,7 +87,7 @@ function PvSelect<T extends string | number>({
 const PER_SHEET = [1, 2, 4, 6, 9, 16];
 
 /**
- * "Co theo khổ giấy": in lên khổ giấy khác khổ của tài liệu — đổi khổ @page và thu/phóng nội dung
+ * "Co theo khổ giấy": in lên khổ giấy khác khổ của tài liệu - đổi khổ @page và thu/phóng nội dung
  * theo tỷ lệ để mỗi trang vẫn vừa một tờ. Trả về hàm khôi phục.
  */
 function applyPrintScale(page: PageSettings, target: StdPaper) {
@@ -190,7 +190,7 @@ export function PrintView({ app, pages, currentPage, close, notify, fail }: Prop
     if (!printer) return;
     localStorage.setItem(PRINTER_KEY, printer.name);
     setBusy(true);
-    const restore = scaleTo && scaleTo !== page.paper ? applyPrintScale(page, scaleTo) : () => {};
+    const restore = scaleTo && scaleTo !== page.paper ? applyPrintScale(page, scaleTo) : () => { };
     const res = await desktop.printWith({
       deviceName: printer.name,
       copies,

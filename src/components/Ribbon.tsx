@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import type { AppApi, RibbonMode } from '../appTypes';
 import {
-  BigBtn, Btn, Col, ColorPalette, Combo, Dropdown, Group, MenuBtn, MenuItem, MenuSep, MenuTitle, Row, Sep, SpinField, SplitBtn,
+  BigBtn, Btn, Col, Combo, Dropdown, Group, MenuBtn, MenuItem, MenuSep, MenuTitle, Row, Sep, SpinField, SplitBtn,
 } from './ui';
 import {
   FONTS, FONT_SIZES, STYLES, applyStyle, changeCase, currentFontFamily, currentFontSize, currentStyle, growFont, indent,
@@ -22,11 +22,64 @@ import {
 import { PAPERS, STD_PAPERS } from '../lib/page';
 import { MarginMenu } from './MarginMenu';
 import { PasteIcon, PasteMenu } from './PasteMenu';
+import { ColorPicker } from './ColorPicker';
 import { HighlightMenu } from './HighlightMenu';
 import {
-  BoldIcon, ChangeCaseIcon, ClearFormatIcon, CopyIcon, CutIcon, FontColorGlyph, FormatPainterIcon, GrowFontIcon, HighlighterGlyph,
-  ItalicIcon, ShrinkFontIcon, StrikeIcon, SubscriptIcon, SuperscriptIcon, UnderlineIcon,
+  AlignIcon, BoldIcon, BordersIcon, BulletsIcon, ChangeCaseIcon, ClearFormatIcon, CopyIcon, CutIcon, FontColorGlyph,
+  FormatPainterIcon, GrowFontIcon, HighlighterGlyph, IndentIcon, ItalicIcon, LineSpacingIcon, MultilevelIcon, NumberingIcon,
+  OutdentIcon, PilcrowIcon, ShadingGlyph, ShrinkFontIcon, SortIcon, StrikeIcon, SubscriptIcon, SuperscriptIcon, UnderlineIcon,
 } from './icons';
+
+/** Menu "Danh sách nhiều cấp": 1. a. i. / 1. 1.1. 1.1.1. / • ◦ ▪ / Không có. */
+function MultilevelMenu({ editor, close }: { editor: Editor; close: () => void }) {
+  const t = useT();
+  const c = () => editor.chain().focus();
+  const apply = (kind: 'none' | 'default' | 'legal' | 'bullets') => {
+    if (kind === 'none') {
+      if (editor.isActive('orderedList')) c().toggleOrderedList().run();
+      else if (editor.isActive('bulletList')) c().toggleBulletList().run();
+    } else if (kind === 'bullets') {
+      if (!editor.isActive('bulletList')) c().toggleBulletList().run();
+      c().updateAttributes('bulletList', { listStyle: null }).run();
+    } else {
+      if (!editor.isActive('orderedList')) c().toggleOrderedList().run();
+      c().updateAttributes('orderedList', { listStyle: null, multilevel: kind === 'legal' ? 'legal' : null }).run();
+    }
+    close();
+  };
+  const sample = (labels: string[]) => (
+    <>
+      {labels.map((l, i) => (
+        <span key={i} style={{ paddingLeft: i * 8 }}>
+          <b>{l}</b>
+          <i />
+        </span>
+      ))}
+    </>
+  );
+  return (
+    <div className="ml-menu">
+      <div className="menu-title">{t('ml.library')}</div>
+      <div className="list-gallery ml-gallery">
+        <button type="button" className="list-sample ml-none" title={t('ml.none')} onMouseDown={(e) => e.preventDefault()} onClick={() => apply('none')}>
+          {t('ml.none')}
+        </button>
+        <button type="button" className="list-sample" title="1. a. i." onMouseDown={(e) => e.preventDefault()} onClick={() => apply('default')}>
+          {sample(['1.', 'a.', 'i.'])}
+        </button>
+        <button type="button" className="list-sample" title="1. 1.1. 1.1.1." onMouseDown={(e) => e.preventDefault()} onClick={() => apply('legal')}>
+          {sample(['1.', '1.1.', '1.1.1.'])}
+        </button>
+        <button type="button" className="list-sample" title="• ◦ ▪" onMouseDown={(e) => e.preventDefault()} onClick={() => apply('bullets')}>
+          {sample(['•', '◦', '▪'])}
+        </button>
+      </div>
+      <MenuSep />
+      <MenuItem label={t('ml.increase')} hint="Tab" onClick={() => { indent(editor); close(); }} />
+      <MenuItem label={t('ml.decrease')} hint="Shift+Tab" onClick={() => { outdent(editor); close(); }} />
+    </div>
+  );
+}
 import { desktop } from '../lib/desktop';
 import { LANGS, fmtNum, useI18n, useT, type Lang, type TKey } from '../i18n';
 
@@ -280,17 +333,24 @@ function HomeTab({ app }: { app: AppApi }) {
               )}
             />
             <SplitBtn
-              className="palette-popup"
+              className="cp-popup"
               title={t('fontColor')}
               icon={<ColorIcon icon={<FontColorGlyph />} color={fontColor} />}
-              onClick={() => c().setColor(fontColor).run()}
+              onClick={() => c().setColor(fontColor).setMark('textStyle', { gradient: null }).run()}
               menu={(close) => (
-                <ColorPalette
+                <ColorPicker
+                  empty="auto"
+                  highContrast
+                  current={editor.getAttributes('textStyle').color ?? null}
                   onPick={(col) => {
                     if (col) {
                       setFontColor(col);
-                      c().setColor(col).run();
-                    } else c().unsetColor().run();
+                      c().setColor(col).setMark('textStyle', { gradient: null }).run();
+                    } else c().unsetColor().setMark('textStyle', { gradient: null }).run();
+                    close();
+                  }}
+                  onGradient={(g) => {
+                    c().setMark('textStyle', { gradient: g }).run();
                     close();
                   }}
                 />
@@ -305,7 +365,7 @@ function HomeTab({ app }: { app: AppApi }) {
           <Row>
             <SplitBtn
               title={t('bullets')}
-              icon={<List size={I} />}
+              icon={<BulletsIcon />}
               active={editor.isActive('bulletList')}
               onClick={() => c().toggleBulletList().run()}
               menu={(close) => (
@@ -322,7 +382,7 @@ function HomeTab({ app }: { app: AppApi }) {
             />
             <SplitBtn
               title={t('numbering')}
-              icon={<ListOrdered size={I} />}
+              icon={<NumberingIcon />}
               active={editor.isActive('orderedList')}
               onClick={() => c().toggleOrderedList().run()}
               menu={(close) => (
@@ -345,11 +405,14 @@ function HomeTab({ app }: { app: AppApi }) {
                 </div>
               )}
             />
+            <MenuBtn icon={<MultilevelIcon />} title={t('ml.title')}>
+              {(close) => <MultilevelMenu editor={editor} close={close} />}
+            </MenuBtn>
             <Sep />
-            <Btn icon={<ListIndentDecrease size={I} />} title={t('outdent')} onClick={() => outdent(editor)} />
-            <Btn icon={<ListIndentIncrease size={I} />} title={t('indent')} onClick={() => indent(editor)} />
+            <Btn icon={<OutdentIcon />} title={t('outdent')} onClick={() => outdent(editor)} />
+            <Btn icon={<IndentIcon />} title={t('indent')} onClick={() => indent(editor)} />
             <Sep />
-            <MenuBtn icon={<ArrowDownAZ size={I} />} title={t('sort')}>
+            <MenuBtn icon={<SortIcon />} title={t('sort')}>
               {(close) => (
                 <>
                   <MenuItem label={t('sort.az')} onClick={() => { sortParagraphs(editor); close(); }} />
@@ -357,15 +420,16 @@ function HomeTab({ app }: { app: AppApi }) {
                 </>
               )}
             </MenuBtn>
-            <Btn icon={<Pilcrow size={I} />} title={t('marks')} active={app.showMarks} onClick={() => app.setShowMarks(!app.showMarks)} />
+            <Sep />
+            <Btn icon={<PilcrowIcon />} title={t('marks')} active={app.showMarks} onClick={() => app.setShowMarks(!app.showMarks)} />
           </Row>
           <Row>
-            <Btn icon={<TextAlignStart size={I} />} title={t('align.left')} active={isAlign('left')} onClick={() => align('left')} />
-            <Btn icon={<TextAlignCenter size={I} />} title={t('align.center')} active={isAlign('center')} onClick={() => align('center')} />
-            <Btn icon={<TextAlignEnd size={I} />} title={t('align.right')} active={isAlign('right')} onClick={() => align('right')} />
-            <Btn icon={<TextAlignJustify size={I} />} title={t('align.justify')} active={isAlign('justify')} onClick={() => align('justify')} />
+            <Btn icon={<AlignIcon align="left" />} title={t('align.left')} active={isAlign('left')} onClick={() => align('left')} />
+            <Btn icon={<AlignIcon align="center" />} title={t('align.center')} active={isAlign('center')} onClick={() => align('center')} />
+            <Btn icon={<AlignIcon align="right" />} title={t('align.right')} active={isAlign('right')} onClick={() => align('right')} />
+            <Btn icon={<AlignIcon align="justify" />} title={t('align.justify')} active={isAlign('justify')} onClick={() => align('justify')} />
             <Sep />
-            <MenuBtn icon={<ArrowUpDown size={I} />} title={t('spacing')}>
+            <MenuBtn icon={<LineSpacingIcon />} title={t('spacing')}>
               {(close) => (
                 <>
                   {['1.0', '1.15', '1.5', '2.0', '2.5', '3.0'].map((v) => (
@@ -384,14 +448,16 @@ function HomeTab({ app }: { app: AppApi }) {
                 </>
               )}
             </MenuBtn>
+            <Sep />
             <SplitBtn
-              className="palette-popup"
+              className="cp-popup"
               title={t('shading')}
-              icon={<ColorIcon icon={<PaintBucket size={I} />} color={shade} />}
+              icon={<ColorIcon icon={<ShadingGlyph />} color={shade} />}
               onClick={() => c().setParagraphShading(shade).run()}
               menu={(close) => (
-                <ColorPalette
-                  noneLabel={t('color.none')}
+                <ColorPicker
+                  empty="none"
+                  current={editor.getAttributes(editor.isActive('heading') ? 'heading' : 'paragraph').shading ?? null}
                   onPick={(col) => {
                     if (col) setShade(col);
                     c().setParagraphShading(col).run();
@@ -400,7 +466,7 @@ function HomeTab({ app }: { app: AppApi }) {
                 />
               )}
             />
-            <MenuBtn icon={<Square size={I} />} title={t('borders')}>
+            <MenuBtn icon={<BordersIcon />} title={t('borders')}>
               {(close) => (
                 <>
                   {(['bottom', 'top', 'topbottom', 'box', null] as const).map((b) => (
@@ -484,7 +550,7 @@ function StylesGallery({ editor }: { editor: Editor }) {
 }
 
 // ======================= CHÈN =======================
-const SYMBOLS = '© ® ™ € £ ¥ ₫ ° ± × ÷ ≠ ≈ ≤ ≥ ∞ √ ∑ ∏ ∫ π Ω α β γ δ λ µ σ φ → ← ↑ ↓ ↔ ⇒ ⇔ • … – — « » “ ” ‘ ’ ¶ § † ‡ ✓ ✔ ✗ ✘ ★ ☆ ♥ ♦ ♣ ♠ ☎ ✉ ☐ ☑ ☒ ½ ¼ ¾ ² ³ ‰ ∆ ∈ ∉ ∩ ∪ ⊂ ⊃ ∀ ∃'.split(' ');
+const SYMBOLS = '© ® ™ € £ ¥ ₫ ° ± × ÷ ≠ ≈ ≤ ≥ ∞ √ ∑ ∏ ∫ π Ω α β γ δ λ µ σ φ → ← ↑ ↓ ↔ ⇒ ⇔ • … – - « » “ ” ‘ ’ ¶ § † ‡ ✓ ✔ ✗ ✘ ★ ☆ ♥ ♦ ♣ ♠ ☎ ✉ ☐ ☑ ☒ ½ ¼ ¾ ² ³ ‰ ∆ ∈ ∉ ∩ ∪ ⊂ ⊃ ∀ ∃'.split(' ');
 
 const pad = (n: number) => String(n).padStart(2, '0');
 function dateFormats(lang: Lang, d = new Date()) {
@@ -781,10 +847,11 @@ function TableTab({ app }: { app: AppApi }) {
           <Btn icon={<Table size={I} />} label={t('headerRow')} onClick={() => c().toggleHeaderRow().run()} />
           <Btn icon={<Table size={I} />} label={t('headerCol')} onClick={() => c().toggleHeaderColumn().run()} />
         </Col>
-        <Dropdown className="palette-popup" trigger={(toggle, open) => <BigBtn icon={<PaintBucket size={B} />} label={t('cellShading')} caret active={open} onClick={toggle} />}>
+        <Dropdown className="cp-popup" trigger={(toggle, open) => <BigBtn icon={<PaintBucket size={B} />} label={t('cellShading')} caret active={open} onClick={toggle} />}>
           {(close) => (
-            <ColorPalette
-              noneLabel={t('color.none')}
+            <ColorPicker
+              empty="none"
+              current={(editor.getAttributes('tableCell').backgroundColor ?? editor.getAttributes('tableHeader').backgroundColor) ?? null}
               onPick={(col) => {
                 c().setCellAttribute('backgroundColor', col).run();
                 close();

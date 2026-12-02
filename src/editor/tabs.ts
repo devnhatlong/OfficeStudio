@@ -1,4 +1,4 @@
-// Tab stop kiểu Word: mỗi đoạn có danh sách điểm dừng (attrs.tabs) — căn Trái/Giữa/Phải/Thập phân/Gạch đứng,
+// Tab stop kiểu Word: mỗi đoạn có danh sách điểm dừng (attrs.tabs) - căn Trái/Giữa/Phải/Thập phân/Gạch đứng,
 // với ký tự dẫn (..... / ----- / _____). Ký tự Tab trong văn bản được thay bằng một khoảng có độ rộng
 // tính theo điểm dừng kế tiếp (sau các điểm dừng riêng là tab mặc định, mặc định 1,27 cm).
 // Vị trí tính bằng cm, đo từ lề trái của trang (giống Word).
@@ -94,7 +94,7 @@ function measure(view: EditorView, cfg: TabConfig): { decos: Decoration[]; sig: 
     } catch {
       return false;
     }
-    // Độ rộng tự nhiên của đoạn chữ [a, b) — không phụ thuộc độ rộng các tab.
+    // Độ rộng tự nhiên của đoạn chữ [a, b) - không phụ thuộc độ rộng các tab.
     const segW = (a: number, b: number) => {
       if (b <= a) return 0;
       try {
