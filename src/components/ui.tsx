@@ -62,8 +62,11 @@ export function Group({ label, children, onLauncher, className = '' }: { label: 
         {label}
         {onLauncher && (
           <button type="button" className="launcher" title={t('common.options', { name: label })} onMouseDown={keepFocus} onClick={onLauncher}>
-            <svg width="9" height="9" viewBox="0 0 9 9">
-              <path d="M0.5 0.5h4M0.5 0.5v4M3 3l5.5 5.5M8.5 4.5v4h-4" stroke="currentColor" fill="none" />
+            {/* Biểu tượng mở hộp thoại kiểu Word: góc trên-trái + mũi tên chéo chỉ vào góc dưới-phải */}
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden shapeRendering="crispEdges">
+              <path d="M0.5 5V0.5H5" stroke="currentColor" fill="none" />
+              <path d="M2.5 2.5 8.6 8.6" stroke="currentColor" strokeWidth="1.1" fill="none" shapeRendering="geometricPrecision" />
+              <path d="M9.5 4.5v5h-5" stroke="currentColor" fill="none" />
             </svg>
           </button>
         )}

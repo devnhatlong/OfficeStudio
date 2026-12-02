@@ -444,6 +444,28 @@ export default function App() {
     return () => dom.removeEventListener('mouseup', up);
   }, [editor]);
 
+  // ---------- Bút tô sáng (bấm nút Tô sáng khi chưa chọn chữ, như Word) ----------
+  const [highlightPen, setHighlightPen] = useState<string | null>(null);
+  const penRef = useRef<string | null>(null);
+  penRef.current = highlightPen;
+  useEffect(() => {
+    if (!editor) return;
+    const up = () => {
+      setTimeout(() => {
+        const pen = penRef.current;
+        const { empty, to } = editor.state.selection;
+        if (!pen || empty) return;
+        const c = editor.chain();
+        if (pen === 'none') c.unsetHighlight();
+        else c.setHighlight({ color: pen });
+        c.setTextSelection(to).run(); // vẫn giữ bút để tô tiếp
+      });
+    };
+    const dom = editor.view.dom;
+    dom.addEventListener('mouseup', up);
+    return () => dom.removeEventListener('mouseup', up);
+  }, [editor]);
+
   // ---------- Phím tắt & sự kiện hệ thống ----------
   const api = useRef<AppApi | null>(null);
 
@@ -456,6 +478,7 @@ export default function App() {
       let handled = true;
       if (e.key === 'Escape' && backstageRef.current) setBackstage(null);
       else if (e.key === 'Escape' && painterRef.current) setPainter(null);
+      else if (e.key === 'Escape' && penRef.current) setHighlightPen(null);
       else if (e.key === 'F12') void a.saveAs();
       else if (mod && e.shiftKey && k === 's') void a.saveAs();
       else if (mod && e.shiftKey && k === 'v') desktop?.edit('pasteAndMatchStyle');
@@ -556,6 +579,12 @@ export default function App() {
     lastMargins,
     setDefaultPage,
     toggleClipboardPane: () => setClipPane((v) => !v),
+    highlightPen,
+    setHighlightPen: (c) => {
+      setHighlightPen(c);
+      if (c) setPainter(null);
+      editor.commands.focus();
+    },
     setParaDefaults: (d, scope) => {
       setDocDefaults(d);
       if (scope === 'all') setGlobalDefaults(d);
@@ -609,7 +638,7 @@ export default function App() {
 
   return (
     <I18nProvider value={{ lang, t, setLang }}>
-    <div className={`app ${painter ? 'painting' : ''}`}>
+    <div className={`app ${painter ? 'painting' : ''} ${highlightPen ? 'highlighting' : ''}`}>
       <TitleBar app={app} title={docName} dirty={dirty} onSearch={(term) => setFind({ mode: 'find', term })} />
       <Ribbon app={app} />
       <div className="doc-area">

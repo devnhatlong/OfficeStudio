@@ -22,7 +22,11 @@ import {
 import { PAPERS, STD_PAPERS } from '../lib/page';
 import { MarginMenu } from './MarginMenu';
 import { PasteIcon, PasteMenu } from './PasteMenu';
-import { CopyIcon, CutIcon, FormatPainterIcon } from './icons';
+import { HighlightMenu } from './HighlightMenu';
+import {
+  BoldIcon, ChangeCaseIcon, ClearFormatIcon, CopyIcon, CutIcon, FontColorGlyph, FormatPainterIcon, GrowFontIcon, HighlighterGlyph,
+  ItalicIcon, ShrinkFontIcon, StrikeIcon, SubscriptIcon, SuperscriptIcon, UnderlineIcon,
+} from './icons';
 import { desktop } from '../lib/desktop';
 import { LANGS, fmtNum, useI18n, useT, type Lang, type TKey } from '../i18n';
 
@@ -70,11 +74,6 @@ export function Ribbon({ app }: { app: AppApi }) {
             {tb.label}
           </button>
         ))}
-        <span className="flex" />
-        <button type="button" className="rtab-tool" onClick={() => app.openModal({ kind: 'wordcount' })} title={t('ribbon.stats')}>
-          <Hash size={14} />
-          {t('ribbon.words', { n: fmtNum(lang, editor.storage.characterCount.words()) })}
-        </button>
       </div>
       {!collapsed && (
         <div className="ribbon-panel">
@@ -164,9 +163,11 @@ function HomeTab({ app }: { app: AppApi }) {
               options={FONT_SIZES.map(String)}
               onCommit={(v) => (v ? setFontSize(editor, parseFloat(v.replace(',', '.'))) : editor.commands.focus())}
             />
-            <Btn icon={<AArrowUp size={I} />} title={t('grow')} onClick={() => growFont(editor, 1)} />
-            <Btn icon={<AArrowDown size={I} />} title={t('shrink')} onClick={() => growFont(editor, -1)} />
-            <MenuBtn icon={<CaseSensitive size={I} />} title={t('case')}>
+            <Sep />
+            <Btn icon={<GrowFontIcon />} title={t('grow')} onClick={() => growFont(editor, 1)} />
+            <Btn icon={<ShrinkFontIcon />} title={t('shrink')} onClick={() => growFont(editor, -1)} />
+            <Sep />
+            <MenuBtn icon={<ChangeCaseIcon />} title={t('case')}>
               {(close) => (
                 <>
                   {(['sentence', 'lower', 'upper', 'title', 'toggle'] as const).map((m) => (
@@ -175,30 +176,44 @@ function HomeTab({ app }: { app: AppApi }) {
                 </>
               )}
             </MenuBtn>
-            <Btn icon={<RemoveFormatting size={I} />} title={t('clearFormat')} onClick={() => c().unsetAllMarks().clearNodes().setParagraphStyle(null).run()} />
+            <Sep />
+            <Btn icon={<ClearFormatIcon />} title={t('clearFormat')} onClick={() => c().unsetAllMarks().clearNodes().setParagraphStyle(null).run()} />
           </Row>
           <Row>
-            <Btn icon={<Bold size={I} />} title={t('bold')} active={editor.isActive('bold')} onClick={() => c().toggleBold().run()} />
-            <Btn icon={<Italic size={I} />} title={t('italic')} active={editor.isActive('italic')} onClick={() => c().toggleItalic().run()} />
-            <Btn icon={<Underline size={I} />} title={t('underline')} active={editor.isActive('underline')} onClick={() => c().toggleUnderline().run()} />
-            <Btn icon={<Strikethrough size={I} />} title={t('strike')} active={editor.isActive('strike')} onClick={() => c().toggleStrike().run()} />
-            <Btn icon={<Subscript size={I} />} title={t('sub')} active={editor.isActive('subscript')} onClick={() => c().toggleSubscript().run()} />
-            <Btn icon={<Superscript size={I} />} title={t('sup')} active={editor.isActive('superscript')} onClick={() => c().toggleSuperscript().run()} />
+            <Btn icon={<BoldIcon />} title={t('bold')} active={editor.isActive('bold')} onClick={() => c().toggleBold().run()} />
+            <Btn icon={<ItalicIcon />} title={t('italic')} active={editor.isActive('italic')} onClick={() => c().toggleItalic().run()} />
+            <Btn icon={<UnderlineIcon />} title={t('underline')} active={editor.isActive('underline')} onClick={() => c().toggleUnderline().run()} />
+            <Btn icon={<StrikeIcon />} title={t('strike')} active={editor.isActive('strike')} onClick={() => c().toggleStrike().run()} />
+            <Btn icon={<SubscriptIcon />} title={t('sub')} active={editor.isActive('subscript')} onClick={() => c().toggleSubscript().run()} />
+            <Btn icon={<SuperscriptIcon />} title={t('sup')} active={editor.isActive('superscript')} onClick={() => c().toggleSuperscript().run()} />
             <Sep />
             <SplitBtn
-              className="palette-popup"
+              className="hl-popup"
               title={t('highlight')}
-              icon={<ColorIcon icon={<Highlighter size={I} />} color={hlColor} />}
-              onClick={() => c().toggleHighlight({ color: hlColor }).run()}
+              active={!!app.highlightPen}
+              icon={<ColorIcon icon={<HighlighterGlyph />} color={hlColor} />}
+              // Như Word: có vùng chọn thì tô ngay; không có thì bật/tắt chế độ "bút tô sáng".
+              onClick={() => {
+                if (!editor.state.selection.empty) c().setHighlight({ color: hlColor }).run();
+                else app.setHighlightPen(app.highlightPen ? null : hlColor);
+              }}
               menu={(close) => (
-                <ColorPalette
-                  noneLabel={t('color.none')}
-                  simple={['#ffff00', '#00ff00', '#00ffff', '#ff00ff', '#0000ff', '#ff0000', '#000080', '#008080', '#008000', '#800080', '#800000', '#808000', '#808080', '#c0c0c0', '#000000']}
+                <HighlightMenu
+                  current={hlColor}
+                  penActive={!!app.highlightPen}
                   onPick={(col) => {
-                    if (col) {
-                      setHlColor(col);
-                      c().setHighlight({ color: col }).run();
-                    } else c().unsetHighlight().run();
+                    setHlColor(col);
+                    if (!editor.state.selection.empty) c().setHighlight({ color: col }).run();
+                    else app.setHighlightPen(col);
+                    close();
+                  }}
+                  onNone={() => {
+                    if (!editor.state.selection.empty) c().unsetHighlight().run();
+                    else app.setHighlightPen('none'); // bút xóa tô sáng
+                    close();
+                  }}
+                  onStop={() => {
+                    app.setHighlightPen(null);
                     close();
                   }}
                 />
@@ -207,7 +222,7 @@ function HomeTab({ app }: { app: AppApi }) {
             <SplitBtn
               className="palette-popup"
               title={t('fontColor')}
-              icon={<ColorIcon icon={<Baseline size={I} />} color={fontColor} />}
+              icon={<ColorIcon icon={<FontColorGlyph />} color={fontColor} />}
               onClick={() => c().setColor(fontColor).run()}
               menu={(close) => (
                 <ColorPalette

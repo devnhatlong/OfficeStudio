@@ -43,6 +43,9 @@ export interface AppApi {
   setDefaultPage: (p: PageSettings) => void;
   /** Mở/đóng ngăn Bộ nhớ tạm (nút ↘ của nhóm Bộ nhớ tạm). */
   toggleClipboardPane: () => void;
+  /** Chế độ "bút tô sáng": màu đang dùng, 'none' = bút xóa tô sáng, null = tắt. */
+  highlightPen: string | null;
+  setHighlightPen: (c: string | null) => void;
   togglePainter: () => void;
   openFind: (mode: 'find' | 'replace') => void;
   openModal: (m: ModalState) => void;
