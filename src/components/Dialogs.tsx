@@ -3,6 +3,8 @@ import { useState, type ReactNode } from 'react';
 import type { AppApi, ModalState } from '../appTypes';
 import { Combo, Modal, SpinField } from './ui';
 import { FontDialog } from './FontDialog';
+import { IconPickerDialog } from './IconPicker';
+import { rememberLink } from '../editor/image';
 import { AltTextDialog, CaptionDialog, ImageLayoutDialog } from './ImageTools';
 import { PageSetupDialog } from './PageSetupDialog';
 import { PasteDefaultsDialog, PasteSpecialDialog } from './PasteMenu';
@@ -89,6 +91,8 @@ export function Dialogs(props: Props) {
       return <AltTextDialog app={props.app} close={props.close} />;
     case 'caption':
       return <CaptionDialog app={props.app} close={props.close} />;
+    case 'iconPicker':
+      return <IconPickerDialog app={props.app} close={props.close} />;
   }
 }
 
@@ -103,6 +107,7 @@ function LinkDialog({ app, close }: Props) {
     let url = href.trim();
     if (!url || url === 'https://') return close();
     if (!/^[a-z]+:/i.test(url)) url = 'https://' + url;
+    rememberLink(url);
     const c = editor.chain().focus().extendMarkRange('link');
     if (empty && !hasLink) {
       c.insertContent({ type: 'text', text: text || url, marks: [{ type: 'link', attrs: { href: url } }] }).run();

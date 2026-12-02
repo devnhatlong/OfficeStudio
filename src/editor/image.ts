@@ -369,6 +369,29 @@ export async function imageBytes(attrs: ImageAttrs, type: 'image/png' | 'image/j
   return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
 }
 
+// ---------- Bố trí mặc định cho ảnh mới (Ngắt dòng Văn bản ▸ Đặt làm Bố trí Mặc định) ----------
+const DEFAULT_WRAP_KEY = 'officestudio.defaultWrap';
+export function getDefaultWrap(): WrapMode {
+  const v = localStorage.getItem(DEFAULT_WRAP_KEY) as WrapMode | null;
+  return v && WRAP_MODES.includes(v) ? v : 'inline';
+}
+export const setDefaultWrap = (w: WrapMode) => localStorage.setItem(DEFAULT_WRAP_KEY, w);
+/** Thuộc tính cho ảnh vừa chèn: dùng kiểu bố trí mặc định đã đặt. */
+export const newImageAttrs = (src: string) => ({ src, wrap: getDefaultWrap(), pos: 'move' as const, x: 0, y: 0 });
+
+/** Liên kết đã dùng gần đây (Liên kết ▸ Mục Gần đây). */
+const RECENT_LINKS_KEY = 'officestudio.recentLinks';
+export function recentLinks(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_LINKS_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
+export const rememberLink = (href: string) =>
+  localStorage.setItem(RECENT_LINKS_KEY, JSON.stringify([href, ...recentLinks().filter((h) => h !== href)].slice(0, 8)));
+
 /** Bắt đầu chế độ Cắt ảnh (khung chọn ảnh nghe sự kiện này). */
 export const startCrop = () => window.dispatchEvent(new CustomEvent('image:crop'));
 

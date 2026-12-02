@@ -2,13 +2,13 @@
 // và menu bên dưới có ô "Tìm trong menu", gợi ý chính tả, Tùy chọn Dán, Phông chữ, Đoạn văn, Đọc to, Liên kết...
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { BringToFront, Captions, ChevronRight, Crop, ImageUp, Link as LinkIcon, Scaling, ScanText, Search, SendToBack, Table } from 'lucide-react';
+import { Captions, Check, ChevronRight, Crop, Globe, Link as LinkIcon, Scaling, ScanText, Search, Table } from 'lucide-react';
 import type { AppApi } from '../appTypes';
 import { desktop, type ContextParams } from '../lib/desktop';
 import { useT, type TKey } from '../i18n';
 import { BigBtn, Btn, Combo, MenuBtn, SplitBtn } from './ui';
 import { NodeSelection } from '@tiptap/pm/state';
-import { PICTURE_STYLES, WRAP_MODES, arrangeImage, imageBytes, selectedImage, setImageAttrs, setWrap, startCrop } from '../editor/image';
+import { PICTURE_STYLES, arrangeImage, imageBytes, isPositioned, recentLinks, rememberLink, selectedImage, setAnchor, setDefaultWrap, setImageAttrs, setWrap, startCrop, type WrapMode } from '../editor/image';
 import { WrapIconSmall } from './ImageTools';
 import { bytesToDataUrl } from '../lib/files';
 import { ColorPicker } from './ColorPicker';
@@ -28,8 +28,24 @@ import { selectionToMarkdown } from '../lib/markdown';
 const keep = (e: { preventDefault(): void }) => e.preventDefault();
 
 type CItem =
-  | { kind: 'item'; id: string; label: string; icon?: ReactNode; hint?: string; disabled?: boolean; strong?: boolean; act?: () => void; sub?: CItem[] }
+  | {
+      kind: 'item';
+      id: string;
+      label: string;
+      icon?: ReactNode;
+      hint?: string;
+      /** Dòng phụ (vd. địa chỉ liên kết) dưới nhãn. */
+      note?: string;
+      disabled?: boolean;
+      strong?: boolean;
+      checked?: boolean;
+      /** Nút tách (như Word): bấm chữ = thực hiện, bấm ▸ = mở menu con. */
+      split?: boolean;
+      act?: () => void;
+      sub?: CItem[];
+    }
   | { kind: 'sep' }
+  | { kind: 'header'; label: string }
   | { kind: 'paste' };
 
 /** Bỏ dấu tiếng Việt để tìm "dan" vẫn ra "Dán". */
@@ -218,7 +234,7 @@ function MenuView({ app, ctx, close }: { app: AppApi; ctx: ContextParams; close:
   const speaking = typeof window.speechSynthesis !== 'undefined' && window.speechSynthesis.speaking;
 
   const items: CItem[] = useMemo(() => {
-    if (selectedImage(editor)) return imageItems(app, t, run, edit, href);
+    if (selectedImage(editor)) return imageItems(app, t, run, edit, href, !!clip?.image);
     const L: CItem[] = [];
     // Gợi ý chính tả.
     if (ctx.misspelledWord) {
@@ -302,7 +318,7 @@ function MenuView({ app, ctx, close }: { app: AppApi; ctx: ContextParams; close:
     } else L.push({ kind: 'item', id: 'link', label: t('ctx.insertLink'), icon: <LinkIcon size={16} />, hint: 'Ctrl+K', act: run(() => app.openModal({ kind: 'link' })) });
     return L;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ctx, empty, inTable, href, speaking, t]);
+  }, [ctx, empty, inTable, href, speaking, t, clip]);
 
   // Tùy chọn Dán (theo nội dung bộ nhớ tạm).
   const pasteOpts: { id: string; icon: PasteMode | 'picture'; tip: TKey; act: () => void }[] = [];
@@ -322,7 +338,10 @@ function MenuView({ app, ctx, close }: { app: AppApi; ctx: ContextParams; close:
     const walk = (list: CItem[], prefix = '') => {
       for (const it of list) {
         if (it.kind !== 'item') continue;
-        if (it.sub) walk(it.sub, `${it.label} › `);
+        if (it.sub) {
+          if (it.split && fold(it.label).includes(f)) out.push({ ...it, sub: undefined, label: prefix + it.label });
+          walk(it.sub, `${it.label} › `);
+        }
         else if (fold(it.label).includes(f) || fold(prefix).includes(f)) out.push({ ...it, label: prefix + it.label });
       }
     };
@@ -360,39 +379,67 @@ function MenuView({ app, ctx, close }: { app: AppApi; ctx: ContextParams; close:
     }
   };
 
-  const row = (it: Extract<CItem, { kind: 'item' }>) => {
+  /** Menu con chạm mép cửa sổ: dịch lên trên / lật sang trái (như Word). */
+  const fitSub = (el: HTMLDivElement | null) => {
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const over = r.bottom - (window.innerHeight - 6);
+    if (over > 0) el.style.top = `${parseFloat(getComputedStyle(el).top) - Math.min(over, r.top - 6)}px`;
+    if (r.right > window.innerWidth - 6) {
+      el.style.left = 'auto';
+      el.style.right = '100%';
+      el.style.marginRight = '2px';
+    }
+  };
+  const row = (it: Extract<CItem, { kind: 'item' }>, inSub = false): ReactNode => {
     const isActive = actionable[active]?.id === it.id;
+    const open = () => it.sub && setOpenSub(it.id);
     return (
       <div
         key={it.id}
         className="cm-wrap"
         onMouseEnter={() => {
           if (!it.disabled) setActive(actionable.findIndex((a) => a.id === it.id));
-          setOpenSub(it.sub ? it.id : null);
+          // Dòng trong menu con không được đóng menu con đang mở.
+          if (!inSub) setOpenSub(it.sub ? it.id : null);
         }}
       >
         <button
           type="button"
           role="menuitem"
-          className={`cm-item ${isActive ? 'active' : ''} ${it.strong ? 'strong' : ''}`}
+          className={`cm-item ${isActive ? 'active' : ''} ${it.strong ? 'strong' : ''} ${it.split ? 'split' : ''} ${it.note ? 'with-note' : ''}`}
           disabled={it.disabled}
           onMouseDown={keep}
-          onClick={() => (it.sub ? setOpenSub(it.id) : it.act?.())}
+          onClick={() => (it.sub && !it.split ? open() : it.act?.())}
         >
-          <span className="cm-ico">{it.icon}</span>
-          <span className="cm-lbl">{it.label}</span>
+          <span className="cm-ico">{it.icon ?? (it.checked ? <Check size={15} /> : null)}</span>
+          <span className="cm-lbl">
+            {it.label}
+            {it.note && <small className="cm-note">{it.note}</small>}
+          </span>
           {it.hint && <span className="cm-hint">{it.hint}</span>}
-          {it.sub && <ChevronRight size={14} className="cm-arrow" />}
+          {it.sub && (
+            <span
+              className={`cm-arrow-zone ${it.split ? 'split' : ''}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                open();
+              }}
+            >
+              <ChevronRight size={14} className="cm-arrow" />
+            </span>
+          )}
         </button>
         {it.sub && openSub === it.id && (
-          <div className="cm-menu cm-sub" role="menu">
-            {it.sub.map((s) => (s.kind === 'item' ? row(s) : null))}
+          <div className="cm-menu cm-sub" role="menu" ref={fitSub}>
+            {it.sub.map((s, i) =>
+              s.kind === 'item' ? row(s, true) : s.kind === 'sep' ? <div key={`ss${i}`} className="cm-sep" /> : s.kind === 'header' ? <div key={`sh${i}`} className="cm-header">{s.label}</div> : null,
+            )}
           </div>
         )}
       </div>
     );
   };
-
   return (
     <div className="cm-menu" role="menu" onKeyDown={onKey}>
       <div className="cm-search">
@@ -425,6 +472,8 @@ function MenuView({ app, ctx, close }: { app: AppApi; ctx: ContextParams; close:
               )}
             </div>
           </div>
+        ) : it.kind === 'header' ? (
+          <div key={`h${i}`} className="cm-header">{it.label}</div>
         ) : (
           row(it)
         ),
@@ -479,7 +528,60 @@ const PictureStyleGlyph = () => (
   </svg>
 );
 
-function imageItems(app: AppApi, t: ReturnType<typeof useT>, run: (fn: () => void) => () => void, edit: (cmd: 'cut' | 'copy' | 'paste') => void, href: string): CItem[] {
+// ---------- Biểu tượng menu ảnh (kiểu Word: hình vuông cam = ảnh đang chọn) ----------
+const OR = '#f0a030';
+const ORS = '#c8761a';
+function ArrangeIcon({ kind }: { kind: 'front' | 'forward' | 'inFront' | 'back' | 'backward' | 'behind' }) {
+  const sq = (x: number, y: number, fill: string, stroke: string) => <rect x={x + 0.5} y={y + 0.5} width="9" height="9" fill={fill} stroke={stroke} />;
+  const lines = <path d="M2 4.5h14M2 8.5h14M2 12.5h14" stroke="#3d3d3d" strokeWidth="1" />;
+  const dot = <circle cx="11" cy="11" r="4" fill={OR} stroke={ORS} />;
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+      {kind === 'front' && <>{sq(7, 7, '#fff', '#3d3d3d')}{sq(2, 2, OR, ORS)}</>}
+      {kind === 'forward' && <>{sq(7, 7, '#fff', '#3d3d3d')}{sq(3, 3, OR, ORS)}{sq(7, 7, 'none', '#3d3d3d')}</>}
+      {kind === 'inFront' && <>{lines}{dot}</>}
+      {kind === 'back' && <>{sq(7, 7, OR, ORS)}{sq(2, 2, '#fff', '#3d3d3d')}</>}
+      {kind === 'backward' && <>{sq(3, 3, OR, ORS)}{sq(7, 7, '#fff', '#3d3d3d')}</>}
+      {kind === 'behind' && <>{dot}{lines}</>}
+    </svg>
+  );
+}
+const ChangePicIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+    <rect x="4.5" y="2.5" width="12" height="10" fill="#fff" stroke="#3d3d3d" />
+    <path d="M6 11l3-3.5 2.5 2.5 2-2 2 3z" fill="#3d3d3d" />
+    <path d="M2 9.5a5 5 0 0 0 5 5h2M7 12l2 2.5L7 17" fill="none" stroke="#2b7cd3" strokeWidth="1.3" />
+  </svg>
+);
+const IconsGlyph = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+    <path d="M9 2c2 2 5 2 6 5-1 4-5 5-6 9-1-4-5-5-6-9 1-3 4-3 6-5z" fill="#2b7cd3" />
+    <path d="M9 5v10" stroke="#fff" strokeWidth="1.1" />
+  </svg>
+);
+const ClipImageGlyph = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+    <rect x="2.5" y="4.5" width="13" height="10" rx="1" fill="#fff" stroke="#8a8f8b" />
+    <text x="9" y="12" textAnchor="middle" fontSize="5.5" fontWeight="700" fill="#8a8f8b" fontFamily="Segoe UI, sans-serif">JPG</text>
+  </svg>
+);
+const linkTitle = (u: string) => {
+  try {
+    const x = new URL(u);
+    return decodeURIComponent(x.pathname.split('/').filter(Boolean).pop() ?? '') || x.hostname;
+  } catch {
+    return u;
+  }
+};
+const linkPath = (u: string) => {
+  try {
+    const x = new URL(u);
+    return [x.hostname, ...x.pathname.split('/').filter(Boolean).slice(0, -1)].join(' » ');
+  } catch {
+    return '';
+  }
+};
+function imageItems(app: AppApi, t: ReturnType<typeof useT>, run: (fn: () => void) => () => void, edit: (cmd: 'cut' | 'copy' | 'paste') => void, href: string, clipImage: boolean): CItem[] {
   const { editor, zoom } = app;
   const img = selectedImage(editor)!;
   const fromFile = async () => {
@@ -505,6 +607,20 @@ function imageItems(app: AppApi, t: ReturnType<typeof useT>, run: (fn: () => voi
     const bytes = await imageBytes(img.attrs, /\.jpe?g$/i.test(p) ? 'image/jpeg' : 'image/png');
     if (bytes) await desktop.writeFile(p, bytes);
   };
+  const wrapItem = (m: WrapMode): CItem => ({
+    kind: 'item',
+    id: `w-${m}`,
+    label: t(`img.wrap.${m}` as TKey),
+    icon: <WrapIconSmall mode={m} />,
+    strong: img.attrs.wrap === m,
+    act: run(() => setWrap(editor, m, zoom)),
+  });
+  // Liên kết gần đây: các liên kết đã đặt + các liên kết đang có trong tài liệu.
+  const links: string[] = [...recentLinks()];
+  editor.state.doc.descendants((n) => {
+    for (const mk of n.marks) if (mk.type.name === 'link' && mk.attrs.href && !links.includes(mk.attrs.href)) links.push(mk.attrs.href);
+  });
+  links.splice(5);
   const L: CItem[] = [
     { kind: 'item', id: 'cut', label: t('ctx.cut'), icon: <CutIcon size={18} />, hint: 'Ctrl+X', act: run(() => edit('cut')) },
     { kind: 'item', id: 'copy', label: t('ctx.copy'), icon: <CopyIcon size={18} />, hint: 'Ctrl+C', act: run(() => edit('copy')) },
@@ -514,10 +630,11 @@ function imageItems(app: AppApi, t: ReturnType<typeof useT>, run: (fn: () => voi
       kind: 'item',
       id: 'change',
       label: t('img.change'),
-      icon: <ImageUp size={17} />,
+      icon: <ChangePicIcon />,
       sub: [
-        { kind: 'item', id: 'chFile', label: t('img.fromFile'), act: run(() => void fromFile()) },
-        { kind: 'item', id: 'chClip', label: t('img.fromClipboard'), act: run(() => void fromClipboard()) },
+        { kind: 'item', id: 'chFile', label: t('img.fromDevice'), icon: <ChangePicIcon />, act: run(() => void fromFile()) },
+        { kind: 'item', id: 'chIcons', label: t('img.fromIcons'), icon: <IconsGlyph />, act: run(() => app.openModal({ kind: 'iconPicker' })) },
+        { kind: 'item', id: 'chClip', label: t('img.fromClipboardDots'), icon: <ClipImageGlyph />, disabled: !clipImage, act: run(() => void fromClipboard()) },
       ],
     },
     { kind: 'sep' },
@@ -525,40 +642,65 @@ function imageItems(app: AppApi, t: ReturnType<typeof useT>, run: (fn: () => voi
       kind: 'item',
       id: 'front',
       label: t('img.bringFront'),
-      icon: <BringToFront size={17} />,
+      icon: <ArrangeIcon kind="front" />,
+      split: true,
+      act: run(() => arrangeImage(editor, 'front', zoom)),
       sub: [
-        { kind: 'item', id: 'toFront', label: t('img.bringFront'), act: run(() => arrangeImage(editor, 'front', zoom)) },
-        { kind: 'item', id: 'forward', label: t('img.bringForward'), act: run(() => arrangeImage(editor, 'forward', zoom)) },
-        { kind: 'item', id: 'inFront', label: t('img.bringInFront'), act: run(() => arrangeImage(editor, 'inFront', zoom)) },
+        { kind: 'item', id: 'toFront', label: t('img.bringFront'), icon: <ArrangeIcon kind="front" />, act: run(() => arrangeImage(editor, 'front', zoom)) },
+        { kind: 'item', id: 'forward', label: t('img.bringForward'), icon: <ArrangeIcon kind="forward" />, act: run(() => arrangeImage(editor, 'forward', zoom)) },
+        { kind: 'item', id: 'inFront', label: t('img.bringInFront'), icon: <ArrangeIcon kind="inFront" />, act: run(() => arrangeImage(editor, 'inFront', zoom)) },
       ],
     },
     {
       kind: 'item',
       id: 'back',
       label: t('img.sendBack'),
-      icon: <SendToBack size={17} />,
+      icon: <ArrangeIcon kind="back" />,
+      split: true,
+      act: run(() => arrangeImage(editor, 'back', zoom)),
       sub: [
-        { kind: 'item', id: 'toBack', label: t('img.sendBack'), act: run(() => arrangeImage(editor, 'back', zoom)) },
-        { kind: 'item', id: 'backward', label: t('img.sendBackward'), act: run(() => arrangeImage(editor, 'backward', zoom)) },
-        { kind: 'item', id: 'behind', label: t('img.sendBehind'), act: run(() => arrangeImage(editor, 'behind', zoom)) },
+        { kind: 'item', id: 'toBack', label: t('img.sendBack'), icon: <ArrangeIcon kind="back" />, act: run(() => arrangeImage(editor, 'back', zoom)) },
+        { kind: 'item', id: 'backward', label: t('img.sendBackward'), icon: <ArrangeIcon kind="backward" />, act: run(() => arrangeImage(editor, 'backward', zoom)) },
+        { kind: 'item', id: 'behind', label: t('img.sendBehind'), icon: <ArrangeIcon kind="behind" />, act: run(() => arrangeImage(editor, 'behind', zoom)) },
       ],
     },
     { kind: 'sep' },
-    href
-      ? {
-          kind: 'item',
-          id: 'link',
-          label: t('ctx.link'),
-          icon: <LinkIcon size={16} />,
-          sub: [
-            { kind: 'item', id: 'editLink', label: t('ctx.editLink'), act: run(() => app.openModal({ kind: 'link' })) },
-            { kind: 'item', id: 'openLink', label: t('ctx.openLink'), act: run(() => void (desktop?.openExternal ? desktop.openExternal(href) : window.open(href))) },
-            { kind: 'item', id: 'rmLink', label: t('ctx.removeLink'), act: run(() => editor.chain().focus().unsetLink().run()) },
-          ],
-        }
-      : { kind: 'item', id: 'link', label: t('ctx.insertLink'), icon: <LinkIcon size={16} />, hint: 'Ctrl+K', act: run(() => app.openModal({ kind: 'link' })) },
-    { kind: 'sep' },
-    { kind: 'item', id: 'saveAs', label: t('img.saveAs'), act: run(() => void saveAs()) },
+    {
+      kind: 'item',
+      id: 'link',
+      label: t('ctx.link'),
+      icon: <LinkIcon size={16} />,
+      split: true,
+      act: run(() => app.openModal({ kind: 'link' })),
+      sub: [
+        ...(href
+          ? ([
+              { kind: 'item', id: 'openLink', label: t('ctx.openLink'), act: run(() => void (desktop?.openExternal ? desktop.openExternal(href) : window.open(href))) },
+              { kind: 'item', id: 'rmLink', label: t('ctx.removeLink'), act: run(() => editor.chain().focus().unsetLink().run()) },
+              { kind: 'sep' },
+            ] as CItem[])
+          : []),
+        ...(links.length
+          ? ([
+              { kind: 'header', label: t('img.recentItems') },
+              ...links.map((u, i): CItem => ({
+                kind: 'item',
+                id: `rl${i}`,
+                label: linkTitle(u),
+                note: linkPath(u),
+                icon: <Globe size={18} className="cm-globe" />,
+                act: run(() => {
+                  rememberLink(u);
+                  editor.chain().focus().setLink({ href: u }).run();
+                }),
+              })),
+              { kind: 'sep' },
+            ] as CItem[])
+          : []),
+        { kind: 'item', id: 'insLink', label: t('img.insertLink'), icon: <LinkIcon size={16} />, act: run(() => app.openModal({ kind: 'link' })) },
+      ],
+    },
+    { kind: 'sep' },    { kind: 'item', id: 'saveAs', label: t('img.saveAs'), act: run(() => void saveAs()) },
     { kind: 'sep' },
     { kind: 'item', id: 'caption', label: t('img.insertCaption'), icon: <Captions size={17} />, act: run(() => app.openModal({ kind: 'caption' })) },
     {
@@ -567,11 +709,23 @@ function imageItems(app: AppApi, t: ReturnType<typeof useT>, run: (fn: () => voi
       label: t('img.wrapBtn'),
       icon: <WrapIconSmall mode={img.attrs.wrap} />,
       sub: [
-        ...WRAP_MODES.map((m): CItem => ({ kind: 'item', id: `w-${m}`, label: t(`img.wrap.${m}` as TKey), icon: <WrapIconSmall mode={m} />, act: run(() => setWrap(editor, m, zoom)) })),
-        { kind: 'item', id: 'wMore', label: t('img.moreLayout'), act: run(() => app.openModal({ kind: 'imageLayout', tab: 'wrap' })) },
+        wrapItem('inline'),
+        { kind: 'sep' },
+        wrapItem('square'),
+        wrapItem('tight'),
+        wrapItem('through'),
+        wrapItem('topBottom'),
+        { kind: 'sep' },
+        wrapItem('behind'),
+        wrapItem('front'),
+        { kind: 'sep' },
+        { kind: 'item', id: 'wMove', label: t('img.moveWithTextT'), checked: img.attrs.pos !== 'fixed', disabled: !isPositioned(img.attrs), act: run(() => setAnchor(editor, 'move', zoom)) },
+        { kind: 'item', id: 'wFix', label: t('img.fixPositionT'), checked: img.attrs.pos === 'fixed', disabled: !isPositioned(img.attrs), act: run(() => setAnchor(editor, 'fixed', zoom)) },
+        { kind: 'sep' },
+        { kind: 'item', id: 'wMore', label: t('img.moreLayout'), icon: <Scaling size={16} />, act: run(() => app.openModal({ kind: 'imageLayout', tab: 'wrap' })) },
+        { kind: 'item', id: 'wDefault', label: t('img.setDefaultLayout'), act: run(() => setDefaultWrap(img.attrs.wrap)) },
       ],
-    },
-    { kind: 'sep' },
+    },    { kind: 'sep' },
     { kind: 'item', id: 'alt', label: t('img.viewAlt'), icon: <ScanText size={17} />, act: run(() => app.openModal({ kind: 'altText' })) },
     { kind: 'item', id: 'sizePos', label: t('img.sizePos'), icon: <Scaling size={17} />, act: run(() => app.openModal({ kind: 'imageLayout', tab: 'size' })) },
   ];

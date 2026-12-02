@@ -16,7 +16,7 @@ import { Minimize2, MoreHorizontal } from 'lucide-react';
 import { TitleBar } from './components/TitleBar';
 import { Ribbon } from './components/Ribbon';
 import { ContextMenu } from './components/ContextMenu';
-import { migrateImages } from './editor/image';
+import { migrateImages, newImageAttrs } from './editor/image';
 import { ImageOverlay } from './components/ImageTools';
 import { Ruler, TabSelector } from './components/Ruler';
 import { VRuler } from './components/VRuler';
@@ -151,8 +151,8 @@ export default function App() {
     for (const f of files) {
       const src = await fileToDataUrl(f);
       const c = ed.chain().focus();
-      if (pos != null) c.insertContentAt(pos, { type: 'image', attrs: { src } });
-      else c.setImage({ src });
+      if (pos != null) c.insertContentAt(pos, { type: 'image', attrs: newImageAttrs(src) });
+      else c.insertContent({ type: 'image', attrs: newImageAttrs(src) });
       c.run();
     }
   };
@@ -349,7 +349,7 @@ export default function App() {
       }
       const p = await desktop.openImageDialog();
       if (!p) return;
-      editor.chain().focus().setImage({ src: bytesToDataUrl(await desktop.readFile(p), p) }).run();
+      editor.chain().focus().insertContent({ type: 'image', attrs: newImageAttrs(bytesToDataUrl(await desktop.readFile(p), p)) }).run();
     } catch (e) {
       showError(t('msg.imageFail'), e);
     }

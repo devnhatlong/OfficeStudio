@@ -22,7 +22,8 @@ export type ModalState =
   | { kind: 'sort' }
   | { kind: 'imageLayout'; tab?: 'position' | 'wrap' | 'size' }
   | { kind: 'altText' }
-  | { kind: 'caption' };
+  | { kind: 'caption' }
+  | { kind: 'iconPicker' };
 
 export type ViewMode = 'print' | 'web';
 export type RibbonMode = 'full' | 'tabs' | 'always';
