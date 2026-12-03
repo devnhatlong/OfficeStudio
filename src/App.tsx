@@ -196,7 +196,9 @@ export default function App() {
         return false;
       },
     },
-    onUpdate: () => {
+    onUpdate: ({ transaction }) => {
+      // Xem trước trực tiếp (rê chuột trên bảng hiệu ứng) không tính là đã sửa tài liệu.
+      if (transaction.getMeta('preview')) return;
       if (!dirtyRef.current) setDirty(true);
     },
   });

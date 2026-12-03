@@ -35,6 +35,15 @@ export interface FontFx {
   ss?: number;
   /** Dùng ký tự thay thế theo ngữ cảnh. */
   calt?: boolean;
+  // ---- Hiệu ứng Văn bản (nút A xanh trong nhóm Phông chữ) ----
+  /** Viền chữ: màu + độ dày (pt). */
+  ol?: { c: string; w: number };
+  /** Bóng đổ ngoài: lệch x / y (pt), độ nhòe (pt), màu. */
+  sh?: { x: number; y: number; b: number; c: string };
+  /** Phát sáng: độ rộng (pt) + màu. */
+  gl?: { r: number; c: string };
+  /** Phản chiếu: phần hiện ra (%) + khoảng cách tới chữ (pt). */
+  rf?: { s: number; d: number };
 }
 
 export function parseFx(v: unknown): FontFx | null {
@@ -63,6 +72,12 @@ export function clean(fx: FontFx): FontFx {
   if (fx.nform) out.nform = fx.nform;
   if (fx.ss && fx.ss >= 1 && fx.ss <= 20) out.ss = Math.round(fx.ss);
   if (fx.calt) out.calt = true;
+  const str = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length < 40;
+  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+  if (fx.ol && str(fx.ol.c) && num(fx.ol.w) && fx.ol.w > 0) out.ol = { c: fx.ol.c, w: fx.ol.w };
+  if (fx.sh && str(fx.sh.c) && num(fx.sh.x) && num(fx.sh.y) && num(fx.sh.b)) out.sh = { x: fx.sh.x, y: fx.sh.y, b: fx.sh.b, c: fx.sh.c };
+  if (fx.gl && str(fx.gl.c) && num(fx.gl.r) && fx.gl.r > 0) out.gl = { r: fx.gl.r, c: fx.gl.c };
+  if (fx.rf && num(fx.rf.s) && num(fx.rf.d) && fx.rf.s > 0) out.rf = { s: fx.rf.s, d: fx.rf.d };
   return out;
 }
 
@@ -105,6 +120,18 @@ export function fxCss(fx: FontFx | null): Record<string, string> {
   if (num) s['font-variant-numeric'] = num;
   const feat = [fx.ss ? `"ss${String(fx.ss).padStart(2, '0')}" 1` : '', fx.calt ? '"calt" 1' : ''].filter(Boolean).join(', ');
   if (feat) s['font-feature-settings'] = feat;
+  // Viền chữ.
+  if (fx.ol) s['-webkit-text-stroke'] = `${fx.ol.w}pt ${fx.ol.c}`;
+  // Bóng đổ + phát sáng: dùng filter drop-shadow (đúng cả với chữ chuyển màu, khác text-shadow).
+  const drops: string[] = [];
+  if (fx.gl) drops.push(`drop-shadow(0 0 ${fx.gl.r / 2}pt ${fx.gl.c})`, `drop-shadow(0 0 ${fx.gl.r / 3}pt ${fx.gl.c})`);
+  if (fx.sh) drops.push(`drop-shadow(${fx.sh.x}pt ${fx.sh.y}pt ${fx.sh.b}pt ${fx.sh.c})`);
+  if (drops.length) s.filter = drops.join(' ');
+  // Phản chiếu (ảnh ngược mờ dần bên dưới chữ).
+  if (fx.rf) {
+    s.display = 'inline-block';
+    s['-webkit-box-reflect'] = `below ${fx.rf.d}pt linear-gradient(transparent ${100 - fx.rf.s}%, rgba(255,255,255,0.55))`;
+  }
   return s;
 }
 export const cssText = (s: Record<string, string>) => Object.entries(s).map(([k, v]) => `${k}:${v}`).join(';');
@@ -115,7 +142,7 @@ export const reactStyle = (s: Record<string, string>) =>
 export const fxOf = (editor: Editor): FontFx => parseFx(editor.getAttributes('textStyle').fx) ?? {};
 
 /** Ghép các khoá fx đã đổi vào fx sẵn có của từng đoạn chữ trong vùng chọn. */
-export function applyFxPatch(editor: Editor, patch: Partial<Record<keyof FontFx, unknown>>) {
+export function applyFxPatch(editor: Editor, patch: Partial<Record<keyof FontFx, unknown>>, preview = false) {
   const keys = Object.keys(patch) as (keyof FontFx)[];
   if (!keys.length) return;
   const { state } = editor;
@@ -136,6 +163,8 @@ export function applyFxPatch(editor: Editor, patch: Partial<Record<keyof FontFx,
       tr.addMark(Math.max(from, pos), Math.min(to, pos + node.nodeSize), type.create({ ...(cur?.attrs ?? {}), fx: merge(cur?.attrs.fx) }));
     });
   }
+  // Xem trước trực tiếp: không ghi vào lịch sử hoàn tác, không đánh dấu tài liệu đã sửa.
+  if (preview) tr.setMeta('addToHistory', false).setMeta('preview', true);
   editor.view.dispatch(tr);
 }
 

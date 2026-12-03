@@ -100,9 +100,11 @@ export interface ColorPickerProps {
   highContrast?: boolean;
   /** Hiện mục "Chuyển màu ▸" (chỉ màu chữ); gradient = null là bỏ chuyển màu. */
   onGradient?: (gradient: string | null) => void;
+  /** Rê chuột lên một màu (xem trước trực tiếp); undefined = rời khỏi ô màu. */
+  onHover?: (color: string | null | undefined) => void;
 }
 
-export function ColorPicker({ onPick, current, empty = 'auto', highContrast, onGradient }: ColorPickerProps) {
+export function ColorPicker({ onPick, current, empty = 'auto', highContrast, onGradient, onHover }: ColorPickerProps) {
   const t = useT();
   const [more, setMore] = useState(false);
   const [hc, setHc] = useState(() => !!highContrast && localStorage.getItem(HC_KEY) === '1');
@@ -125,6 +127,8 @@ export function ColorPicker({ onPick, current, empty = 'auto', highContrast, onG
         disabled={hidden}
         onMouseDown={keep}
         onClick={() => onPick(c)}
+        onMouseEnter={() => onHover?.(c)}
+        onMouseLeave={() => onHover?.(undefined)}
       />
     );
   };
@@ -164,7 +168,7 @@ export function ColorPicker({ onPick, current, empty = 'auto', highContrast, onG
           </button>
         </div>
       )}
-      <button type="button" className={`cp-row cp-empty ${current === null ? 'current' : ''}`} onMouseDown={keep} onClick={() => onPick(null)} onMouseEnter={() => setGrad(false)}>
+      <button type="button" className={`cp-row cp-empty ${current === null ? 'current' : ''}`} onMouseDown={keep} onClick={() => onPick(null)} onMouseEnter={() => { setGrad(false); onHover?.(null); }} onMouseLeave={() => onHover?.(undefined)}>
         <span className={`cp-box ${empty}`} />
         {t(empty === 'auto' ? 'color.auto' : 'color.none')}
       </button>

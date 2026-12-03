@@ -1275,3 +1275,41 @@ body.wrap-measuring .ProseMirror img, body.wrap-measuring .img-ov, body.wrap-mea
 @media (max-height: 300px) {
   .statusbar { display: none; }
 }
+
+/* ---------- Hiệu ứng Văn bản và Kiểu chữ ---------- */
+.popup.te-popup { padding: 6px 0 4px; width: 300px; }
+.te-gallery { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 2px 8px 6px; }
+.te-tile { height: 58px; border: 1px solid transparent; background: transparent; border-radius: 3px; cursor: pointer; display: grid; place-items: center; padding: 0; overflow: visible; }
+.te-tile:hover { border-color: #b9d8d1; background: var(--accent-hover); }
+.te-a { font: 700 38px Calibri, 'Segoe UI', sans-serif; line-height: 1; }
+.te-tile .te-a { font-size: 38px; }
+.te-popup .lg-item { height: 32px; padding: 0 12px; }
+.popup.lg-submenu.te-sub { width: 230px; padding: 4px 0; }
+.popup.lg-submenu.te-sub.wide { width: 260px; }
+.te-sub .cp-swatch { cursor: pointer; }
+.te-title { font-weight: 700; font-size: 12px; padding: 6px 12px 4px; background: #f3f4f2; margin: 2px 0; }
+.te-row { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px; border: 0; background: transparent; padding: 2px 10px; text-align: left; cursor: pointer; font-size: 13px; }
+.te-row:hover { background: #eef0ed; }
+.te-check { width: 16px; display: grid; place-items: center; color: var(--accent); flex: none; }
+.te-row-lbl { flex: 0 0 auto; min-width: 54px; }
+.te-weight-line { flex: 1; background: #1f1f1f; margin-right: 6px; }
+.te-num { margin-left: auto; font: 14px Cambria, Georgia, serif; color: #3d433f; }
+.te-grid { display: grid; gap: 4px; padding: 4px 10px 8px; }
+.te-grid.g3 { grid-template-columns: repeat(3, 1fr); }
+.te-grid.g6 { grid-template-columns: repeat(6, 1fr); }
+.te-cell { height: 46px; border: 1px solid transparent; background: transparent; border-radius: 3px; display: grid; place-items: center; cursor: pointer; padding: 0; overflow: hidden; }
+.te-grid.tall .te-cell { height: 58px; align-items: start; padding-top: 4px; }
+.te-grid.g6 .te-cell { height: 40px; }
+.te-cell:hover { border-color: #b9d8d1; background: var(--accent-hover); }
+.te-cell.on { border-color: var(--accent); background: var(--accent-soft); }
+.te-ss { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 4px 8px 8px; }
+.te-ss-cell { display: flex; flex-direction: column; align-items: center; gap: 0; border: 1px solid transparent; background: transparent; border-radius: 3px; padding: 4px 2px; cursor: pointer; font: 15px Gabriola, Cambria, Georgia, serif; }
+.te-ss-cell small { font: 10px 'Segoe UI', sans-serif; color: #6b706c; }
+.te-ss-cell:hover { border-color: #b9d8d1; background: var(--accent-hover); }
+.te-ss-cell.on { border-color: var(--accent); background: var(--accent-soft); }
+
+/* Ô Phát sáng: không cắt phần sáng tràn ra (gây vệt vuông mờ) */
+.te-grid.g6 .te-cell { overflow: visible; }
+
+/* Đang xem trước hiệu ứng chữ: vùng chọn nhạt để thấy rõ kết quả */
+.live-preview .ProseMirror ::selection { background: rgba(0, 0, 0, 0.07); }

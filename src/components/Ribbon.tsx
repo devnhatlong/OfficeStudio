@@ -27,6 +27,7 @@ import { setOptions, useOptions } from '../lib/options';
 import { PasteIcon, PasteMenu } from './PasteMenu';
 import { ColorPicker } from './ColorPicker';
 import { HighlightMenu } from './HighlightMenu';
+import { TextEffectsIcon, TextEffectsMenu } from './TextEffectsMenu';
 import { BulletMenu, MultilevelMenu, NumberingMenu } from './ListMenus';
 import { useFonts } from '../editor/fontFx';
 import { WRAP_MODES, cmToPx, imageSize, pxToCm, selectedImage, setImageAttrs, setWrap } from '../editor/image';
@@ -357,6 +358,9 @@ function HomeTab({ app }: { app: AppApi }) {
             <Btn icon={<SubscriptIcon />} title={tip(t('sub'), 'Ctrl+Shift+_')} active={editor.isActive('subscript')} onClick={() => c().toggleSubscript().run()} />
             <Btn icon={<SuperscriptIcon />} title={tip(t('sup'), 'Ctrl+Shift++')} active={editor.isActive('superscript')} onClick={() => c().toggleSuperscript().run()} />
             <Sep />
+            <MenuBtn className="te-popup" icon={<TextEffectsIcon />} title={t('te.tip')}>
+              {(close) => <TextEffectsMenu editor={editor} close={close} />}
+            </MenuBtn>
             <SplitBtn
               className="hl-popup"
               title={tip(t('highlight'), 'Ctrl+Alt+H')}

@@ -84,6 +84,29 @@ function hex(color?: string | null): string | undefined {
     .toUpperCase();
 }
 
+/** Độ sáng (0–1) của một màu CSS. */
+function lightness(color?: string | null): number | null {
+  const h = hex(color);
+  if (!h) return null;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}
+const isLight = (color?: string | null) => (lightness(color) ?? 0) > 0.8;
+/** Màu đậm nhất trong một dải chuyển màu CSS. */
+function darkestStop(gradient: string): string | undefined {
+  const stops = gradient.match(/#[0-9a-f]{3,8}|rgba?\([^)]+\)/gi) ?? [];
+  let best: string | undefined;
+  let min = 2;
+  for (const s of stops) {
+    const l = lightness(s);
+    if (l != null && l < min) {
+      min = l;
+      best = hex(s);
+    }
+  }
+  return best;
+}
+
 const parsePt = (v?: string | null) => {
   if (!v) return undefined;
   const n = parseFloat(v);
@@ -162,7 +185,12 @@ function inlines(nodes: JSONContent[] | undefined, ctx: Ctx, base: Record<string
             if (fx.sp) o.characterSpacing = Math.round(fx.sp * 20); // twip
             if (fx.pos) o.position = `${fx.pos}pt`;
             if (fx.kern) o.kern = Math.round(fx.kern * 2); // nửa pt
+            // Viền / bóng / phát sáng chưa ghi được vào .docx: chữ sáng có viền (vd. "Trắng, viền xanh")
+            // lấy màu viền để không bị tàng hình trên nền trắng khi mở bằng Word.
+            if (fx.ol && isLight(a.color)) o.color = hex(fx.ol.c);
           }
+          // Chữ chuyển màu: giữ màu đậm nhất của dải màu.
+          if (!a.color && a.gradient) o.color = darkestStop(String(a.gradient)) ?? o.color;
           break;
         }
       }
