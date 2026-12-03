@@ -18,6 +18,7 @@ import { DocImage } from './image';
 import { formatNumber, parseLevels, type HeadingNumberingAttr } from './lists';
 import { applyFxPatch, cssText, fxCss, fxOf, parseFx, toggleFx } from './fontFx';
 import { Plugin } from '@tiptap/pm/state';
+import { AutoCorrect } from './autocorrect';
 
 /** Gắn kiểu đánh số đầu đề của tài liệu lên phần tử soạn thảo (doc.css dùng counter để vẽ số). */
 const HeadingNumberingView = Extension.create({
@@ -470,6 +471,7 @@ export function buildExtensions(layout: PageLayout, tabConfig: TabConfig) {  ret
     TextGradient,
     TextFx,
     WordFontKeys,
+    AutoCorrect,
     HeadingNumberingView,
     Highlight.configure({ multicolor: true }),
     TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),

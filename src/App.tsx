@@ -11,7 +11,8 @@ import { desktop } from './lib/desktop';
 import { I18nProvider, makeT, type Lang } from './i18n';
 import { paraDefaultsCss, type ParaDefaults } from './lib/paraDefaults';
 import { normalizeHtmlWhitespace, saveFilters, baseName, bytesToDataUrl, extOf, fileToDataUrl, fileToHtml, formatOf, serialize, stripExt } from './lib/files';
-import type { AppApi, BackstageView, ModalState, RibbonMode, ViewMode } from './appTypes';
+import type { AppApi, BackstageView, ModalState, RecoveryData, RibbonMode, ViewMode } from './appTypes';
+import { getOptions, setOptions, useOptions } from './lib/options';
 import { Minimize2, MoreHorizontal } from 'lucide-react';
 import { TitleBar } from './components/TitleBar';
 import { Ribbon } from './components/Ribbon';
@@ -52,6 +53,9 @@ function loadPrefs(): Prefs {
     return d;
   }
 }
+/** Bản tự phục hồi còn lại từ lần chạy trước (đọc một lần lúc khởi động, trước mọi lệnh xóa). */
+const recoveryGate: Promise<string | null> = desktop?.recoveryRead?.().catch(() => null) ?? Promise.resolve(null);
+
 const loadRecent = (): string[] => {
   try {
     return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
@@ -80,12 +84,14 @@ function download(data: Uint8Array | string, name: string) {
 }
 
 /** Một tờ giấy (nền trắng + dấu góc lề) phía sau vùng soạn thảo. */
-function Sheet({ index, top, W, H, page }: { index: number; top: number; W: number; H: number; page: PageSettings }) {
+function Sheet({ index, top, W, H, page, bounds }: { index: number; top: number; W: number; H: number; page: PageSettings; bounds?: boolean }) {
   const m = layoutMargins(page);
   const shift = mirrorShift(page, index);
   const [l, r] = shift ? [m.right, m.left] : [m.left, m.right];
   return (
     <div className="sheet" style={{ top, height: H, width: W, left: shift }}>
+      {/* Tùy chọn ▸ Hiển thị ▸ Hiện đường viền vùng văn bản */}
+      {bounds && <span className="text-bounds" style={{ left: l * CM, right: r * CM, top: m.top * CM, bottom: m.bottom * CM }} />}
       <span className="crop tl" style={{ left: l * CM, top: m.top * CM }} />
       <span className="crop tr" style={{ right: r * CM, top: m.top * CM }} />
       <span className="crop bl" style={{ left: l * CM, bottom: m.bottom * CM }} />
@@ -100,7 +106,9 @@ export default function App() {
   const [zoom, setZoomState] = useState(prefs.zoom);
   const [showRuler, setShowRuler] = useState(prefs.showRuler);
   const [spellcheck, setSpellcheck] = useState(prefs.spellcheck);
-  const [showMarks, setShowMarks] = useState(false);
+  // Tùy chọn ▸ Hiển thị ▸ Luôn hiện dấu định dạng.
+  const [showMarks, setShowMarks] = useState(() => getOptions().showMarks);
+  const opts = useOptions();
   const [viewMode, setViewMode] = useState<ViewMode>('print');
   const [lang, setLang] = useState<Lang>(prefs.lang === 'en' ? 'en' : 'vi');
   const [globalDefaults, setGlobalDefaults] = useState<ParaDefaults | null>(prefs.paraDefaults ?? null);
@@ -142,6 +150,8 @@ export default function App() {
     dirtyRef.current = d;
     setDirtyState(d);
     desktop?.setDirty(d);
+    // Đã lưu / mở tài liệu khác: bản tự phục hồi không còn cần (đợi đọc xong bản cũ lúc khởi động).
+    if (!d) void recoveryGate.then(() => desktop?.recoveryClear?.());
   };
 
   const editorRef = useRef<Editor | null>(null);
@@ -252,7 +262,8 @@ export default function App() {
     if (!editor || !desktop) return false;
     try {
       const data = await serialize(editor, formatOf(path), page, stripExt(baseName(path)), docDefaults);
-      await desktop.writeFile(path, data);
+      const o = getOptions();
+      await desktop.writeFile(path, data, { backupDays: o.keepVersions ? Math.max(1, o.versionDays) : 0 });
       setDocInfo((d) => ({ ...d, path, name: baseName(path) }));
       setDirty(false);
       addRecent(path);
@@ -266,13 +277,18 @@ export default function App() {
 
   const saveAs = async (): Promise<boolean> => {
     if (!editor) return false;
-    const defName = `${stripExt(docName)}.${docInfo.path ? formatOf(docInfo.path) : 'docx'}`;
+    // Tùy chọn ▸ Lưu: định dạng và thư mục mặc định cho tài liệu chưa có tệp.
+    const o = getOptions();
+    const folder = o.defaultFolder.trim().replace(/[\\/]+$/, '');
+    const defName = docInfo.path ?? `${folder ? `${folder}\\` : ''}${stripExt(docName)}.${o.defaultFormat}`;
     if (!desktop) {
       download(await serialize(editor, 'docx', page, stripExt(docName), docDefaults), `${stripExt(docName)}.docx`);
       setDirty(false);
       return true;
     }
-    const path = await desktop.saveDialog({ defaultPath: docInfo.path ?? defName, filters: saveFilters(t) });
+    const fmt = formatOf(defName);
+    const filters = saveFilters(t);
+    const path = await desktop.saveDialog({ defaultPath: defName, filters: [...filters.filter((f) => f.extensions[0] === fmt), ...filters.filter((f) => f.extensions[0] !== fmt)] });
     return path ? writeTo(path) : false;
   };
 
@@ -562,7 +578,12 @@ export default function App() {
     const offClose = desktop.onCloseRequested(async () => {
       const a = api.current;
       if (!a) return;
-      if (await confirmRef.current()) desktop!.forceClose();
+      if (await confirmRef.current()) {
+        // Đóng có chủ ý (đã lưu hoặc chọn Không lưu): xóa bản tự phục hồi.
+        await recoveryGate;
+        await desktop!.recoveryClear?.().catch(() => undefined);
+        desktop!.forceClose();
+      }
     });
     const offOpen = desktop.onOpenRequest((p) => void api.current?.openDoc(p));
     void desktop.pendingFile().then((p) => {
@@ -575,6 +596,31 @@ export default function App() {
   }, []);
   const confirmRef = useRef(confirmDiscard);
   confirmRef.current = confirmDiscard;
+
+  // ---------- Tự phục hồi (Tùy chọn ▸ Lưu) ----------
+  const snapshotRef = useRef<() => RecoveryData | null>(() => null);
+  snapshotRef.current = () =>
+    editor ? { name: docInfo.name, path: docInfo.path, time: Date.now(), content: editor.getJSON(), page, paraDefaults: docDefaults } : null;
+  useEffect(() => {
+    if (!desktop?.recoveryWrite || !opts.autoRecover) return;
+    const id = window.setInterval(() => {
+      const snap = dirtyRef.current ? snapshotRef.current() : null;
+      if (snap) void recoveryGate.then(() => desktop!.recoveryWrite!(JSON.stringify(snap))).catch(() => undefined);
+    }, Math.max(1, opts.autoRecoverMin) * 60_000);
+    return () => window.clearInterval(id);
+  }, [opts.autoRecover, opts.autoRecoverMin]);
+  // Khởi động: còn bản tự phục hồi (lần trước đóng bất thường) → hỏi có khôi phục không.
+  useEffect(() => {
+    void recoveryGate.then((raw) => {
+      if (!raw) return;
+      try {
+        const data = JSON.parse(raw) as RecoveryData;
+        if (data?.content) setModal({ kind: 'recover', data });
+      } catch {
+        /* tệp hỏng: bỏ qua */
+      }
+    });
+  }, []);
 
   // Kéo thả tệp tài liệu vào cửa sổ để mở.
   useEffect(() => {
@@ -620,6 +666,38 @@ export default function App() {
     paraDefaults: docDefaults,
     lastMargins,
     setDefaultPage,
+    defaultPage,
+    globalDefaults,
+    setGlobalDefaults,
+    restoreRecovery: (d) => {
+      loadContent(d.content as JSONContent, null, d.name, d.page, d.paraDefaults);
+      setDirty(true);
+    },
+    openVersion: async (path, id, name) => {
+      if (!desktop?.readVersion || !(await confirmDiscard())) return;
+      try {
+        const d = await fileToHtml(id, await desktop.readVersion(path, id));
+        // Mở thành bản sao chưa lưu: không đụng tới tệp gốc.
+        loadContent(d.content, null, name, d.page, d.paraDefaults);
+      } catch (e) {
+        showError(t('msg.openFail'), e);
+      }
+    },
+    restoreVersion: async (path, id) => {
+      if (!desktop?.readVersion || !(await confirmDiscard())) return false;
+      try {
+        const bytes = await desktop.readVersion(path, id);
+        // Bản đang có trong tệp cũng được giữ lại làm phiên bản trước, nên khôi phục không làm mất gì.
+        await desktop.writeFile(path, bytes, { backupDays: Math.max(1, getOptions().versionDays) });
+        setDirty(false);
+        await openDoc(path);
+        flash(t('ver.restored'));
+        return true;
+      } catch (e) {
+        showError(t('msg.saveFail'), e);
+        return false;
+      }
+    },
     toggleClipboardPane: () => setClipPane((v) => !v),
     ribbonMode,
     setRibbonMode,
@@ -667,6 +745,8 @@ export default function App() {
     serialize: (fmt: 'docx' | 'html' | 'txt') => serialize(editor, fmt, page, 'test', docDefaults),
     fileToHtml,
     setLang,
+    getOptions,
+    setOptions,
     pasteHtml: (html: string, text: string, mode: 'keep' | 'merge' | 'text') => pasteHtml(editor, html, text, mode),
   };
 
@@ -771,7 +851,7 @@ export default function App() {
                 }
               >
                 {Array.from({ length: pages }, (_, i) => (
-                  <Sheet key={i} index={i} top={i * (H + PAGE_GAP)} W={W} H={H} page={page} />
+                  <Sheet key={i} index={i} top={i * (H + PAGE_GAP)} W={W} H={H} page={page} bounds={opts.textBoundaries} />
                 ))}
                 {/* Vùng soạn thảo phủ cả tờ giấy (lề là padding của nó) để bôi đen khi kéo chuột qua lề vẫn đúng dòng. */}
                 <div

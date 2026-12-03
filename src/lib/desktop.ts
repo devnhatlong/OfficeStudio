@@ -47,9 +47,20 @@ export interface DesktopApi {
   openImageDialog(): Promise<string | null>;
   saveDialog(opts: { title?: string; defaultPath?: string; filters: FileFilter[] }): Promise<string | null>;
   confirmUnsaved(name: string): Promise<'save' | 'discard' | 'cancel'>;
+  /** Chọn thư mục. */
+  folderDialog?(title?: string, defaultPath?: string): Promise<string | null>;
+  /** Bản tự phục hồi (JSON) của tài liệu chưa lưu. */
+  recoveryWrite?(data: string): Promise<void>;
+  recoveryRead?(): Promise<string | null>;
+  recoveryClear?(): Promise<void>;
   showError(message: string, detail?: string): Promise<void>;
   readFile(path: string): Promise<Uint8Array>;
-  writeFile(path: string, data: Uint8Array | string): Promise<void>;
+  /** backupDays > 0: chép nội dung cũ của tệp vào kho phiên bản trước khi ghi đè. */
+  writeFile(path: string, data: Uint8Array | string, opts?: { backupDays: number }): Promise<void>;
+  /** Phiên bản trước của một tệp (mới nhất trước). */
+  listVersions?(path: string): Promise<{ id: string; time: number; size: number }[]>;
+  readVersion?(path: string, id: string): Promise<Uint8Array>;
+  deleteVersion?(path: string, id: string): Promise<void>;
   printToPdf(path: string): Promise<void>;
   print(): Promise<boolean>;
   getPrinters?(): Promise<PrinterInfo[]>;

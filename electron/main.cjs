@@ -243,6 +243,17 @@ ipcMain.handle('dialog:save', async (_e, opts) => {
   return r.canceled ? null : r.filePath;
 });
 
+ipcMain.handle('dialog:folder', async (_e, title, defaultPath) => {
+  const r = await dialog.showOpenDialog(win, { title: title || undefined, defaultPath: defaultPath || undefined, properties: ['openDirectory', 'createDirectory'] });
+  return r.canceled ? null : r.filePaths[0];
+});
+
+// Tự phục hồi (AutoRecover): bản sao tạm của tài liệu chưa lưu, nằm trong thư mục dữ liệu của ứng dụng.
+const recoveryFile = () => path.join(app.getPath('userData'), 'autorecover.json');
+ipcMain.handle('recovery:write', (_e, data) => fs.writeFile(recoveryFile(), String(data), 'utf8'));
+ipcMain.handle('recovery:read', () => fs.readFile(recoveryFile(), 'utf8').catch(() => null));
+ipcMain.handle('recovery:clear', () => fs.rm(recoveryFile(), { force: true }));
+
 ipcMain.handle('dialog:unsaved', async (_e, name) => {
   const s = S();
   const r = await dialog.showMessageBox(win, {
@@ -288,7 +299,74 @@ ipcMain.handle('app:paths', () => ({
 }));
 
 ipcMain.handle('file:read', (_e, p) => fs.readFile(p));
-ipcMain.handle('file:write', (_e, p, data) => fs.writeFile(p, typeof data === 'string' ? data : Buffer.from(data)));
+ipcMain.handle('file:write', async (_e, p, data, opts) => {
+  // Ghi đè tệp có sẵn: chép nội dung cũ vào kho phiên bản trước (Tùy chọn ▸ Lưu ▸ Giữ phiên bản trước).
+  if (opts && opts.backupDays > 0) await backupFile(String(p), opts.backupDays).catch((err) => console.error('backup', err));
+  await fs.writeFile(p, typeof data === 'string' ? data : Buffer.from(data));
+});
+
+// ---------- Phiên bản trước (sao lưu trước khi ghi đè) ----------
+// userData/versions/<sha1 đường dẫn>/meta.json + <thời điểm>.<đuôi>
+const nodeCrypto = require('crypto');
+const versionsRoot = () => path.join(app.getPath('userData'), 'versions');
+const versionDir = (p) => path.join(versionsRoot(), nodeCrypto.createHash('sha1').update(path.resolve(p).toLowerCase()).digest('hex'));
+const sha1 = (buf) => nodeCrypto.createHash('sha1').update(buf).digest('hex');
+
+async function listVersions(p) {
+  const dir = versionDir(p);
+  const names = await fs.readdir(dir).catch(() => []);
+  const out = [];
+  for (const n of names) {
+    const m = n.match(/^(\d+)\.(\w+)$/);
+    if (!m) continue;
+    const st = await fs.stat(path.join(dir, n)).catch(() => null);
+    if (st) out.push({ id: n, time: Number(m[1]), size: st.size });
+  }
+  return out.sort((a, b) => b.time - a.time);
+}
+
+/** Giữ mọi bản trong 1 giờ gần nhất (tối đa 30), mỗi giờ một bản trong 24 giờ, mỗi ngày một bản trong `days` ngày. */
+async function pruneVersions(p, days) {
+  const now = Date.now();
+  const H = 3600e3;
+  const seen = new Set();
+  let recent = 0;
+  for (const v of await listVersions(p)) {
+    const age = now - v.time;
+    let keep = false;
+    if (age < H) keep = ++recent <= 30;
+    else if (age < 24 * H) keep = !seen.has('h' + Math.floor(v.time / H)) && seen.add('h' + Math.floor(v.time / H));
+    else if (age < days * 24 * H) keep = !seen.has('d' + Math.floor(v.time / (24 * H))) && seen.add('d' + Math.floor(v.time / (24 * H)));
+    if (!keep) await fs.rm(path.join(versionDir(p), v.id), { force: true });
+  }
+}
+
+async function backupFile(p, days) {
+  const cur = await fs.readFile(p).catch(() => null);
+  if (!cur || !cur.length) return; // tệp mới: không có gì để giữ
+  const dir = versionDir(p);
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path.join(dir, 'meta.json'), JSON.stringify({ path: path.resolve(p) }));
+  // Bản mới nhất trùng nội dung thì không chép thêm (bấm Lưu nhiều lần liên tiếp).
+  const last = (await listVersions(p))[0];
+  if (last) {
+    const prev = await fs.readFile(path.join(dir, last.id)).catch(() => null);
+    if (prev && sha1(prev) === sha1(cur)) return pruneVersions(p, days);
+  }
+  const ext = (path.extname(p).slice(1) || 'bin').replace(/\W/g, '');
+  await fs.writeFile(path.join(dir, `${Date.now()}.${ext}`), cur);
+  await pruneVersions(p, days);
+}
+
+ipcMain.handle('versions:list', (_e, p) => listVersions(String(p)));
+ipcMain.handle('versions:read', (_e, p, id) => {
+  if (!/^\d+\.\w+$/.test(String(id))) throw new Error('bad version id');
+  return fs.readFile(path.join(versionDir(String(p)), String(id)));
+});
+ipcMain.handle('versions:delete', (_e, p, id) => {
+  if (!/^\d+\.\w+$/.test(String(id))) return;
+  return fs.rm(path.join(versionDir(String(p)), String(id)), { force: true });
+});
 
 // Chromium tô lề trang in (@page margin) bằng màu nền của cửa sổ: tạm đổi sang trắng trong lúc in / xuất PDF.
 const WINDOW_BG = '#eceeeb';

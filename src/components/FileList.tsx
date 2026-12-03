@@ -58,7 +58,7 @@ function locationOf(path: string, dirs: Dirs, t: TFn) {
 }
 
 /** Ngày sửa đổi kiểu Word. */
-function relDate(ms: number, lang: Lang, t: TFn) {
+export function relDate(ms: number, lang: Lang, t: TFn) {
   const d = new Date(ms);
   const now = new Date();
   const diff = (now.getTime() - ms) / 1000;

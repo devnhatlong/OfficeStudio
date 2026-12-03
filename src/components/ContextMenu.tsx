@@ -25,6 +25,7 @@ import { FONT_SIZES, currentFontFamily, currentFontSize, growFont, lastUsed, set
 import { useFonts } from '../editor/fontFx';
 import { forceNextPaste, insertPlainText, pasteHtml, type PasteMode } from '../editor/paste';
 import { selectionToMarkdown } from '../lib/markdown';
+import { getOptions } from '../lib/options';
 
 const keep = (e: { preventDefault(): void }) => e.preventDefault();
 
@@ -542,7 +543,8 @@ function PictureStyleGallery({ app, close }: { app: AppApi; close: () => void })
     }
   };
   const preview = (id: string) => {
-    if (!el || !img) return;
+    // Tùy chọn ▸ Chung ▸ Bật Xem trước Trực tiếp.
+    if (!el || !img || !getOptions().livePreview) return;
     if (orig.current === null) orig.current = el.getAttribute('style') ?? '';
     el.setAttribute('style', imageStyle({ ...img.attrs, pstyle: id === 'none' ? null : id }));
     scheduleWrapGaps(app.editor.view);

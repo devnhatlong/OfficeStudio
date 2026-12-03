@@ -6,9 +6,10 @@ import { getTemplates, type Template } from '../templates';
 import { baseName } from '../lib/files';
 import { desktop } from '../lib/desktop';
 import { pageSizeCm, paperLabel } from '../lib/page';
-import { LANGS, fmtNum, useI18n } from '../i18n';
+import { fmtNum, useI18n } from '../i18n';
 import { PrintView } from './PrintView';
 import { FileList } from './FileList';
+import { VersionList } from './VersionList';
 
 interface Props {
   app: AppApi;
@@ -25,7 +26,7 @@ interface Props {
 }
 
 export function Backstage({ app, view, setView, close, recent, docPath, docName, pages, currentPage, notify, fail }: Props) {
-  const { t, lang, setLang } = useI18n();
+  const { t, lang } = useI18n();
   const run = (fn: () => unknown) => async () => {
     close();
     await fn();
@@ -82,7 +83,15 @@ export function Backstage({ app, view, setView, close, recent, docPath, docName,
           ),
         )}
         <span className="flex" />
-        <button type="button" className={`bs-link ${view === 'options' ? 'active' : ''}`} onClick={() => setView('options')}>
+        <button
+          type="button"
+          className="bs-link"
+          onClick={() => {
+            // Như Word: Tùy chọn là một hộp thoại riêng, mở chồng lên tài liệu.
+            close();
+            app.openModal({ kind: 'options' });
+          }}
+        >
           <Settings size={18} />
           {t('bs.options')}
         </button>
@@ -151,6 +160,7 @@ export function Backstage({ app, view, setView, close, recent, docPath, docName,
                 {paperLabel(app.page, t('paper.custom'))} ({size.w} × {size.h} cm), {orient}
               </span>
             </div>
+            {docPath && <VersionList app={app} path={docPath} close={close} />}
           </>
         )}
         {view === 'export' && (
@@ -163,22 +173,6 @@ export function Backstage({ app, view, setView, close, recent, docPath, docName,
             <button type="button" className="bs-secondary" onClick={run(app.saveAs)}>
               <Save size={18} /> {t('bs.saveOther')}
             </button>
-          </>
-        )}
-        {view === 'options' && (
-          <>
-            <h1>{t('bs.options')}</h1>
-            <h3>{t('bs.langTitle')}</h3>
-            <p className="muted">{t('bs.langDesc')}</p>
-            <div className="lang-choices">
-              {LANGS.map((l) => (
-                <label key={l.id} className={`lang-choice ${lang === l.id ? 'active' : ''}`}>
-                  <input type="radio" name="ui-lang" checked={lang === l.id} onChange={() => setLang(l.id)} />
-                  <span className="lang-code">{l.id.toUpperCase()}</span>
-                  {l.label}
-                </label>
-              ))}
-            </div>
           </>
         )}
       </section>

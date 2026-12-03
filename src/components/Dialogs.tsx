@@ -4,6 +4,7 @@ import type { AppApi, ModalState } from '../appTypes';
 import { Combo, Modal, SpinField } from './ui';
 import { FontDialog } from './FontDialog';
 import { IconPickerDialog } from './IconPicker';
+import { OptionsDialog } from './OptionsDialog';
 import { rememberLink } from '../editor/image';
 import { AltTextDialog, CaptionDialog, ImageLayoutDialog } from './ImageTools';
 import { PageSetupDialog } from './PageSetupDialog';
@@ -93,7 +94,57 @@ export function Dialogs(props: Props) {
       return <CaptionDialog app={props.app} close={props.close} />;
     case 'iconPicker':
       return <IconPickerDialog app={props.app} close={props.close} />;
+    case 'options':
+      return <OptionsDialog app={props.app} close={props.close} />;
+    case 'recover':
+      return <RecoverDialog {...props} />;
   }
+}
+
+/** Khởi động sau khi đóng bất thường: khôi phục bản tự lưu của tài liệu chưa lưu. */
+function RecoverDialog({ app, close, modal }: Props) {
+  const { t, lang } = useI18n();
+  if (modal.kind !== 'recover') return null;
+  const d = modal.data;
+  const time = new Date(d.time).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US');
+  return (
+    <Modal
+      title={t('rec.title')}
+      onClose={close}
+      width={460}
+      footer={
+        <>
+          <span className="flex" />
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => {
+              close();
+              app.restoreRecovery(d);
+            }}
+          >
+            {t('rec.restore')}
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              close();
+              void window.desktop?.recoveryClear?.();
+            }}
+          >
+            {t('rec.discard')}
+          </button>
+        </>
+      }
+    >
+      <p>{t('rec.desc')}</p>
+      <div className="rec-item">
+        <b>{d.name ?? t('common.untitled', { n: 1 })}</b>
+        <span className="muted">{t('rec.saved', { time })}</span>
+      </div>
+    </Modal>
+  );
 }
 
 function LinkDialog({ app, close }: Props) {

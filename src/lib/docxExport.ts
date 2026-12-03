@@ -37,6 +37,7 @@ import { parseFx, type UnderlineStyle } from '../editor/fontFx';
 import { familyLevels, headingLevels, inheritsFamily, type HeadingNumberingAttr } from '../editor/lists';
 import { CM, layoutMargins, pageSizeCm, type PageSettings } from './page';
 import type { ParaDefaults } from './paraDefaults';
+import { getOptions } from './options';
 
 const TWIP_PER_CM = 566.929;
 const twip = (cm: number) => Math.round(cm * TWIP_PER_CM);
@@ -593,7 +594,9 @@ export async function exportDocx(doc: JSONContent, page: PageSettings, title: st
 
   const d = new Document({
     title,
-    creator: 'OfficeStudio Writer',
+    // Tác giả = Tên người dùng trong Tùy chọn ▸ Chung.
+    creator: getOptions().userName.trim() || 'OfficeStudio Writer',
+    lastModifiedBy: getOptions().userName.trim() || undefined,
     evenAndOddHeaderAndFooters: !!page.diffOddEven,
     numbering: {
       config: [...ctx.numbering.values(), ...(ctx.headingNumbering ? [headingNumberingConfig(ctx.headingNumbering)] : [])],

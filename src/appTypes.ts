@@ -23,7 +23,19 @@ export type ModalState =
   | { kind: 'imageLayout'; tab?: 'position' | 'wrap' | 'size' }
   | { kind: 'altText' }
   | { kind: 'caption' }
-  | { kind: 'iconPicker' };
+  | { kind: 'iconPicker' }
+  | { kind: 'options' }
+  | { kind: 'recover'; data: RecoveryData };
+
+/** Bản tự phục hồi của tài liệu chưa lưu (Tùy chọn ▸ Lưu ▸ Tự phục hồi). */
+export interface RecoveryData {
+  name: string | null;
+  path: string | null;
+  time: number;
+  content: unknown;
+  page: PageSettings;
+  paraDefaults: ParaDefaults | null;
+}
 
 export type ViewMode = 'print' | 'web';
 export type RibbonMode = 'full' | 'tabs' | 'always';
@@ -52,6 +64,15 @@ export interface AppApi {
   lastMargins: MarginSetting | null;
   /** Lưu thiết lập trang làm mặc định cho tài liệu mới. */
   setDefaultPage: (p: PageSettings) => void;
+  defaultPage: PageSettings | null;
+  /** Định dạng đoạn/phông mặc định cho tài liệu mới (không đổi tài liệu đang mở). */
+  globalDefaults: ParaDefaults | null;
+  setGlobalDefaults: (d: ParaDefaults | null) => void;
+  /** Khôi phục bản tự phục hồi. */
+  restoreRecovery: (d: RecoveryData) => void;
+  /** Phiên bản trước của tệp: mở thành bản sao chưa lưu / ghi lại vào tệp. */
+  openVersion: (path: string, id: string, name: string) => Promise<void>;
+  restoreVersion: (path: string, id: string) => Promise<boolean>;
   /** Mở/đóng ngăn Bộ nhớ tạm (nút ↘ của nhóm Bộ nhớ tạm). */
   toggleClipboardPane: () => void;
   /** Menu "Hiển thị Ribbon": toàn màn hình / chỉ hiện tab / luôn hiện. */

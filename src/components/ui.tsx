@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as RKe
 import { createPortal } from 'react-dom';
 import { ChevronDown, X } from 'lucide-react';
 import { useT } from '../i18n';
+import { UNIT_LABEL, UNIT_STEP, cmTo, parseLength, toCm, useOptions, type Unit } from '../lib/options';
 
 const keepFocus = (e: { preventDefault(): void }) => e.preventDefault();
 
@@ -259,25 +260,36 @@ export function SpinField({
   disabled?: boolean;
   title?: string;
 }) {
-  const show = (v: number | null) => (v == null ? '' : `${Math.round(v * 100) / 100}${unit ? ` ${unit}` : ''}`);
+  // Ô đo bằng cm hiển thị theo đơn vị trong Tùy chọn (cm / mm / inch / pt); giá trị vẫn lưu bằng cm.
+  const opts = useOptions();
+  const u: Unit = unit === 'cm' ? opts.units : 'cm';
+  const conv = unit === 'cm' && u !== 'cm';
+  const label = conv ? UNIT_LABEL[u] : unit;
+  const digits = u === 'mm' || u === 'pt' ? 10 : 100;
+  const show = (v: number | null) => {
+    if (v == null) return '';
+    const n = Math.round((conv ? cmTo(v, u) : v) * digits) / digits;
+    return `${n}${label ? (label === '"' ? label : ` ${label}`) : ''}`;
+  };
   const [text, setText] = useState(show(value));
   const [editing, setEditing] = useState(false);
   useEffect(() => {
     if (!editing) setText(show(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, unit, editing]);
-  const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v * 100) / 100));
+  }, [value, unit, editing, u]);
+  const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v * (conv ? 10000 : 100)) / (conv ? 10000 : 100)));
   const commit = () => {
     setEditing(false);
-    const n = parseFloat(text.replace(',', '.'));
-    if (Number.isNaN(n)) setText(show(value));
+    const n = unit === 'cm' ? parseLength(text, u) : parseFloat(text.replace(',', '.'));
+    if (n == null || Number.isNaN(n)) setText(show(value));
     else onChange(clamp(n));
   };
   const bump = (d: 1 | -1) => {
-    // Như Word: làm tròn về bội số của bước rồi cộng/trừ một bước.
-    const cur = value ?? 0;
-    const snapped = d > 0 ? Math.floor(cur / step + 1e-6) * step + step : Math.ceil(cur / step - 1e-6) * step - step;
-    onChange(clamp(snapped));
+    // Như Word: làm tròn về bội số của bước rồi cộng/trừ một bước (theo đơn vị đang hiển thị).
+    const s = conv ? UNIT_STEP[u] : step;
+    const cur = conv ? cmTo(value ?? 0, u) : (value ?? 0);
+    const snapped = d > 0 ? Math.floor(cur / s + 1e-6) * s + s : Math.ceil(cur / s - 1e-6) * s - s;
+    onChange(clamp(conv ? toCm(snapped, u) : snapped));
   };
   return (
     <span className={`spin-field ${disabled ? 'disabled' : ''}`} style={{ width }} title={title}>
