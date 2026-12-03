@@ -47,6 +47,17 @@ export interface DesktopApi {
   openImageDialog(): Promise<string | null>;
   saveDialog(opts: { title?: string; defaultPath?: string; filters: FileFilter[] }): Promise<string | null>;
   confirmUnsaved(name: string): Promise<'save' | 'discard' | 'cancel'>;
+  /** Vùng nội dung của cửa sổ chính trên màn hình (DIP). */
+  contentBounds?(): Promise<{ x: number; y: number; width: number; height: number } | null>;
+  onContentBounds?(cb: (b: { x: number; y: number; width: number; height: number }) => void): () => void;
+  /** Đặt và hiện khung nổi ngoài cửa sổ; trả về vị trí thực (đã dịch vào trong màn hình). */
+  popupShow?(
+    name: string,
+    b: { x: number; y: number; w: number; h: number; flipY?: number; extraRight?: number; extraBottom?: number },
+  ): Promise<{ x: number; y: number } | null>;
+  popupFocus?(name: string): Promise<void>;
+  /** Cho chuột xuyên qua (true) / nhận chuột (false) ở cửa sổ nổi. */
+  popupIgnore?(name: string, on: boolean): Promise<void>;
   /** Chọn thư mục. */
   folderDialog?(title?: string, defaultPath?: string): Promise<string | null>;
   /** Bản tự phục hồi (JSON) của tài liệu chưa lưu. */

@@ -31,34 +31,39 @@ export function FindPanel({ editor, mode, initial, onClose, onMode }: { editor: 
 
   return (
     <div className="find-panel" onKeyDown={(e) => e.key === 'Escape' && (onClose(), editor.commands.focus())}>
-      <div className="fp-row">
+      {/* Một lưới chung cho hai hàng: [mũi tên | ô nhập | nút] → ô Tìm và ô Thay bằng luôn rộng bằng nhau. */}
+      <div className="fp-grid">
         <button type="button" className="fp-toggle" title={mode === 'find' ? t('fp.showReplace') : t('fp.hideReplace')} onClick={() => onMode(mode === 'find' ? 'replace' : 'find')}>
           {mode === 'replace' ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         </button>
         <input ref={input} value={term} placeholder={t('fp.find')} onChange={(e) => setTerm(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && next(e.shiftKey ? -1 : 1)} />
-        <span className="fp-count">{term ? (count ? `${(state?.index ?? -1) + 1}/${count}` : t('fp.notFound')) : ''}</span>
-        <button type="button" title={t('fp.prev')} disabled={!count} onClick={() => next(-1)}>
-          <ArrowUp size={14} />
-        </button>
-        <button type="button" title={t('fp.next')} disabled={!count} onClick={() => next(1)}>
-          <ArrowDown size={14} />
-        </button>
-        <button type="button" title={t('fp.close')} onClick={() => { onClose(); editor.commands.focus(); }}>
-          <X size={14} />
-        </button>
-      </div>
-      {mode === 'replace' && (
-        <div className="fp-row">
-          <span className="fp-toggle" />
-          <input value={replace} placeholder={t('fp.replaceWith')} onChange={(e) => setReplace(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && editor.commands.replaceMatch(replace)} />
-          <button type="button" className="fp-text" disabled={!count} onClick={() => editor.commands.replaceMatch(replace)}>
-            {t('fp.replace')}
+        <div className="fp-actions">
+          <span className="fp-count">{term ? (count ? `${(state?.index ?? -1) + 1}/${count}` : t('fp.notFound')) : ''}</span>
+          <button type="button" title={t('fp.prev')} disabled={!count} onClick={() => next(-1)}>
+            <ArrowUp size={14} />
           </button>
-          <button type="button" className="fp-text" disabled={!count} onClick={() => editor.commands.replaceAllMatches(replace)}>
-            {t('fp.replaceAll')}
+          <button type="button" title={t('fp.next')} disabled={!count} onClick={() => next(1)}>
+            <ArrowDown size={14} />
+          </button>
+          <button type="button" title={t('fp.close')} onClick={() => { onClose(); editor.commands.focus(); }}>
+            <X size={14} />
           </button>
         </div>
-      )}
+        {mode === 'replace' && (
+          <>
+            <span />
+            <input value={replace} placeholder={t('fp.replaceWith')} onChange={(e) => setReplace(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && editor.commands.replaceMatch(replace)} />
+            <div className="fp-actions">
+              <button type="button" className="fp-text" disabled={!count} onClick={() => editor.commands.replaceMatch(replace)}>
+                {t('fp.replace')}
+              </button>
+              <button type="button" className="fp-text" disabled={!count} onClick={() => editor.commands.replaceAllMatches(replace)}>
+                {t('fp.replaceAll')}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
       <div className="fp-opts">
         <label>
           <input type="checkbox" checked={caseSensitive} onChange={(e) => setCase(e.target.checked)} /> {t('fp.case')}

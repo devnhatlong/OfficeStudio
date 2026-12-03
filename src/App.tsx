@@ -13,6 +13,7 @@ import { paraDefaultsCss, type ParaDefaults } from './lib/paraDefaults';
 import { normalizeHtmlWhitespace, saveFilters, baseName, bytesToDataUrl, extOf, fileToDataUrl, fileToHtml, formatOf, serialize, stripExt } from './lib/files';
 import type { AppApi, BackstageView, ModalState, RecoveryData, RibbonMode, ViewMode } from './appTypes';
 import { getOptions, setOptions, useOptions } from './lib/options';
+import { openPopups } from './lib/popupWindow';
 import { Minimize2, MoreHorizontal } from 'lucide-react';
 import { TitleBar } from './components/TitleBar';
 import { Ribbon } from './components/Ribbon';
@@ -750,6 +751,7 @@ export default function App() {
     setLang,
     getOptions,
     setOptions,
+    popups: openPopups,
     pasteHtml: (html: string, text: string, mode: 'keep' | 'merge' | 'text') => pasteHtml(editor, html, text, mode),
   };
 

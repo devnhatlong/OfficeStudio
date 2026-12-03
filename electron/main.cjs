@@ -79,8 +79,9 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1440,
     height: 920,
-    minWidth: 980,
-    minHeight: 620,
+    // Ribbon tự thu gọn nhóm như Word nên cho kéo cửa sổ nhỏ được; quá nhỏ thì Ribbon cuộn ngang rồi ẩn hẳn (app.css).
+    minWidth: 340,
+    minHeight: 260,
     show: false,
     backgroundColor: WINDOW_BG,
     title: 'OfficeStudio Writer',
@@ -112,10 +113,41 @@ function createWindow() {
   win.on('leave-full-screen', () => win && win.webContents.send('window:left-fullscreen'));
 
   // Liên kết luôn mở bằng trình duyệt mặc định, không bao giờ trong cửa sổ ứng dụng.
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  // Ngoại lệ: khung nổi (menu/bảng sổ xuống) không vừa trong cửa sổ → cửa sổ nổi riêng như Office.
+  win.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    if (url === 'about:blank' && /^os-popup-\d+$/.test(frameName)) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          parent: win,
+          show: false,
+          frame: false,
+          transparent: true,
+          hasShadow: false,
+          resizable: false,
+          movable: false,
+          minimizable: false,
+          maximizable: false,
+          skipTaskbar: true,
+          focusable: false,
+          width: 1200,
+          height: 900,
+          backgroundColor: '#00000000',
+          webPreferences: { contextIsolation: true, nodeIntegration: false, spellcheck: false },
+        },
+      };
+    }
     if (/^https?:|^mailto:/i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
+  win.webContents.on('did-create-window', (child, { frameName }) => {
+    if (!/^os-popup-\d+$/.test(frameName)) return;
+    popupWins.set(frameName, child);
+    child.on('closed', () => popupWins.delete(frameName));
+  });
+  // Vị trí vùng nội dung trên màn hình: khung nổi ngoài cửa sổ dùng để đặt đúng chỗ.
+  const sendBounds = () => win && !win.isDestroyed() && win.webContents.send('window:content-bounds', win.getContentBounds());
+  for (const ev of ['move', 'resize', 'maximize', 'unmaximize', 'restore']) win.on(ev, sendBounds);
   win.webContents.on('will-navigate', (e, url) => {
     if (!url.startsWith('http://127.0.0.1:5173')) e.preventDefault();
   });
@@ -180,6 +212,14 @@ function setupTestHooks() {
   win.webContents.once('did-finish-load', () => {
     setTimeout(async () => {
       try {
+        // OS_WIN_SIZE=<rộng>x<cao>: thử giao diện ở cửa sổ nhỏ.
+        const size = /^(\d+)x(\d+)$/.exec(process.env.OS_WIN_SIZE || '');
+        if (size) {
+          win.unmaximize();
+          win.setSize(Number(size[1]), Number(size[2]));
+          win.setPosition(0, 0);
+          await new Promise((r) => setTimeout(r, 600));
+        }
         if (process.env.OS_EVAL_FILE) {
           const code = 'window.__evalRan = true;\n' + (await fs.readFile(process.env.OS_EVAL_FILE, 'utf8'));
           const out = await win.webContents.executeJavaScript(code);
@@ -241,6 +281,50 @@ ipcMain.handle('dialog:save', async (_e, opts) => {
     filters: opts.filters,
   });
   return r.canceled ? null : r.filePath;
+});
+
+// ---------- Khung nổi ngoài cửa sổ (như menu của Office) ----------
+const popupWins = new Map();
+ipcMain.handle('window:content-bounds', () => (win ? win.getContentBounds() : null));
+/**
+ * Đặt và hiện khung nổi: (x, y) = góc trên-trái mong muốn trên màn hình, w × h = kích thước,
+ * flipY = toạ độ y khi phải lật lên phía trên nút (không đủ chỗ phía dưới), minX = mép trái tối thiểu.
+ */
+ipcMain.handle('popup:show', (_e, name, b) => {
+  const child = popupWins.get(String(name));
+  if (!child || child.isDestroyed()) return null;
+  const { screen } = require('electron');
+  const area = screen.getDisplayNearestPoint({ x: Math.round(b.x), y: Math.round(b.y) }).workArea;
+  const w = Math.round(b.w);
+  const h = Math.round(b.h);
+  let x = Math.round(b.x);
+  let y = Math.round(b.y);
+  if (x + w > area.x + area.width) x = area.x + area.width - w;
+  if (x < area.x) x = area.x;
+  if (y + h > area.y + area.height && b.flipY != null) y = Math.round(b.flipY);
+  if (y + h > area.y + area.height) y = area.y + area.height - h;
+  if (y < area.y) y = area.y;
+  // Chừa thêm chỗ trong suốt bên phải / phía dưới cho menu con (vd. "Đổi cấp danh sách", "Chuyển màu").
+  const width = w + Math.max(0, Math.min(Math.round(b.extraRight || 0), area.x + area.width - (x + w)));
+  const height = h + Math.max(0, Math.min(Math.round(b.extraBottom || 0), area.y + area.height - (y + h)));
+  child.setBounds({ x, y, width, height });
+  if (!child.isVisible()) {
+    // Phần trong suốt cho chuột đi xuyên xuống cửa sổ bên dưới; khung nổi tự bật lại khi chuột vào nó.
+    child.setIgnoreMouseEvents(true, { forward: true });
+    child.showInactive();
+  }
+  return { x, y };
+});
+ipcMain.handle('popup:ignore', (_e, name, on) => {
+  const child = popupWins.get(String(name));
+  if (child && !child.isDestroyed()) child.setIgnoreMouseEvents(!!on, { forward: true });
+});
+// Ô nhập trong khung nổi cần gõ phím: cho cửa sổ nổi nhận focus.
+ipcMain.handle('popup:focus', (_e, name) => {
+  const child = popupWins.get(String(name));
+  if (!child || child.isDestroyed()) return;
+  child.setFocusable(true);
+  child.focus();
 });
 
 ipcMain.handle('dialog:folder', async (_e, title, defaultPath) => {

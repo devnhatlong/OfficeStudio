@@ -1,9 +1,10 @@
 // Các thành phần giao diện dùng chung: nút Ribbon, nhóm, menu thả xuống, bảng màu, hộp thoại.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as RKeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as RKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, X } from 'lucide-react';
 import { useT } from '../i18n';
 import { UNIT_LABEL, UNIT_STEP, cmTo, parseLength, toCm, useOptions, type Unit } from '../lib/options';
+import { PAD, canExternal, closeExternal, focusInPopup, openExternal, placeExternal, screenOrigin, type ExtPopup } from '../lib/popupWindow';
 
 const keepFocus = (e: { preventDefault(): void }) => e.preventDefault();
 
@@ -54,24 +55,103 @@ export function BigBtn({ icon, label, title, active, disabled, onClick, caret }:
   );
 }
 
-export function Group({ label, children, onLauncher, className = '' }: { label: string; children: ReactNode; onLauncher?: () => void; className?: string }) {
+// ---------- Ribbon co giãn (như Word) ----------
+/** Trạng thái thu gọn của một nhóm: đầy đủ / chỉ biểu tượng (ẩn chữ) / gộp thành một nút lớn. */
+export type GroupFit = 'full' | 'compact' | 'button';
+export interface RibbonFit {
+  /** Nhóm đang bị thu gọn (theo nhãn nhóm). */
+  state: (id: string) => GroupFit;
+  /** Nhóm báo kích thước của mình sau mỗi lần vẽ. */
+  report: (id: string, fit: GroupFit, width: number, mode: 'button' | 'compact' | 'none') => void;
+}
+const RibbonFitCtx = createContext<RibbonFit | null>(null);
+export const RibbonFitProvider = RibbonFitCtx.Provider;
+
+function Launcher({ label, onLauncher }: { label: string; onLauncher: () => void }) {
   const t = useT();
   return (
-    <div className={`group ${className}`}>
-      <div className="group-body">{children}</div>
-      <div className="group-label">
-        {label}
-        {onLauncher && (
-          <button type="button" className="launcher" title={t('common.options', { name: label })} onMouseDown={keepFocus} onClick={onLauncher}>
-            {/* Biểu tượng mở hộp thoại kiểu Word: góc trên-trái + mũi tên chéo chỉ vào góc dưới-phải */}
-            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden shapeRendering="crispEdges">
-              <path d="M0.5 5V0.5H5" stroke="currentColor" fill="none" />
-              <path d="M2.5 2.5 8.6 8.6" stroke="currentColor" strokeWidth="1.1" fill="none" shapeRendering="geometricPrecision" />
-              <path d="M9.5 4.5v5h-5" stroke="currentColor" fill="none" />
-            </svg>
+    <button type="button" className="launcher" title={t('common.options', { name: label })} onMouseDown={keepFocus} onClick={onLauncher}>
+      {/* Biểu tượng mở hộp thoại kiểu Word: góc trên-trái + mũi tên chéo chỉ vào góc dưới-phải */}
+      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden shapeRendering="crispEdges">
+        <path d="M0.5 5V0.5H5" stroke="currentColor" fill="none" />
+        <path d="M2.5 2.5 8.6 8.6" stroke="currentColor" strokeWidth="1.1" fill="none" shapeRendering="geometricPrecision" />
+        <path d="M9.5 4.5v5h-5" stroke="currentColor" fill="none" />
+      </svg>
+    </button>
+  );
+}
+
+/**
+ * Một nhóm trên Ribbon. Khi Ribbon thiếu chỗ (xem RibbonFit trong Ribbon.tsx), nhóm được thu gọn từ phải sang trái như Word:
+ *  • collapse="button" (mặc định): gộp thành nút lớn [biểu tượng + tên + ˅], bấm vào sổ ra nguyên nhóm;
+ *  • collapse="compact": giữ nguyên nút nhưng ẩn chữ, chỉ còn biểu tượng (nhóm Bộ nhớ tạm);
+ *  • collapse="none": không bao giờ thu gọn.
+ * fitMin: bề rộng tối thiểu cho nhóm co giãn được (bộ sưu tập Kiểu).
+ */
+export function Group({
+  label,
+  children,
+  onLauncher,
+  className = '',
+  icon,
+  collapse = 'button',
+  fitMin,
+}: {
+  label: string;
+  children: ReactNode;
+  onLauncher?: () => void;
+  className?: string;
+  icon?: ReactNode;
+  collapse?: 'button' | 'compact' | 'none';
+  fitMin?: number;
+}) {
+  const fit = useContext(RibbonFitCtx);
+  const state = fit?.state(label) ?? 'full';
+  const ref = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (!fit || !ref.current) return;
+    const w = ref.current.getBoundingClientRect().width;
+    fit.report(label, state, state === 'full' && fitMin ? Math.min(w, fitMin) : w, collapse);
+  });
+  useEffect(() => {
+    if (state !== 'button') setOpen(false);
+  }, [state]);
+  const labelRow = (
+    <div className="group-label">
+      {label}
+      {onLauncher && <Launcher label={label} onLauncher={onLauncher} />}
+    </div>
+  );
+  if (state === 'button') {
+    return (
+      <div ref={ref} className="group collapsed">
+        <div className="group-body">
+          <button ref={btnRef} type="button" className={`big-btn group-btn ${open ? 'active' : ''}`} title={label} onMouseDown={keepFocus} onClick={() => setOpen((o) => !o)}>
+            <span className="big-icon">{icon ?? <ChevronDown size={20} />}</span>
+            <span className="big-label">
+              {label}
+              <ChevronDown size={11} />
+            </span>
           </button>
+        </div>
+        <div className="group-label" />
+        {open && (
+          <Popup anchor={btnRef} onClose={() => setOpen(false)} className="group-popup">
+            <div className={`group ${className}`}>
+              <div className="group-body">{children}</div>
+              {labelRow}
+            </div>
+          </Popup>
         )}
       </div>
+    );
+  }
+  return (
+    <div ref={ref} className={`group ${className} ${state === 'compact' ? 'compact' : ''}`}>
+      <div className="group-body">{children}</div>
+      {labelRow}
     </div>
   );
 }
@@ -79,6 +159,9 @@ export function Group({ label, children, onLauncher, className = '' }: { label: 
 export const Row = ({ children }: { children: ReactNode }) => <div className="row">{children}</div>;
 export const Col = ({ children }: { children: ReactNode }) => <div className="col">{children}</div>;
 export const Sep = () => <span className="sep" />;
+
+/** Khung nổi `a` được mở sau (nằm trên) khung nổi `b`: các portal được thêm lần lượt vào cuối body. */
+const isAbove = (a: Element, b: Element) => !!(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 /** Khung nổi gắn với một phần tử (vẽ qua portal để không bị Ribbon cắt). */
 export function Popup({
@@ -99,42 +182,94 @@ export function Popup({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ top: -9999, left: -9999 });
+  // Không vừa trong cửa sổ ứng dụng → vẽ trong cửa sổ nổi riêng, tràn ra ngoài viền như menu của Office.
+  const [ext, setExt] = useState<ExtPopup | null>(null);
+  const extRef = useRef<ExtPopup | null>(null);
 
   useLayoutEffect(() => {
-    const a = anchor.current?.getBoundingClientRect();
+    if (extRef.current) return;
+    const anc = anchor.current;
     const el = ref.current;
-    if (!a || !el) return;
+    if (!anc || !el) return;
+    const a = anc.getBoundingClientRect();
     let left = a.left;
     let top = cover ? a.top : a.bottom + 2;
     const w = el.offsetWidth;
     const h = el.offsetHeight;
+    const inMain = anc.ownerDocument === document;
+    const fits = inMain && left + w <= window.innerWidth - 6 && top + h <= window.innerHeight - 6;
+    if (!fits && canExternal()) {
+      const p = openExternal();
+      if (p) {
+        extRef.current = p;
+        setExt(p);
+        return;
+      }
+    }
     if (left + w > window.innerWidth - 6) left = Math.max(6, window.innerWidth - w - 6);
     if (top + h > window.innerHeight - 6) top = Math.max(6, a.top - h - 2);
     setPos({ top, left });
   }, [anchor, cover]);
 
+  // Cửa sổ nổi: đặt theo toạ độ màn hình của nút; nội dung đổi cỡ (vd. mở menu con) thì đặt lại.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const anc = anchor.current;
+    if (!ext || !el || !anc) return;
+    const place = () => {
+      const o = screenOrigin(anc.ownerDocument);
+      if (!o) return;
+      const a = anc.getBoundingClientRect();
+      const h = el.offsetHeight;
+      void placeExternal(ext, o.x + a.left, o.y + (cover ? a.top : a.bottom + 2), el.offsetWidth, h, cover ? undefined : o.y + a.top - 2 - h);
+    };
+    place();
+    const ro = new (ext.win as Window & typeof globalThis).ResizeObserver(place);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ext, anchor, cover]);
+  useEffect(() => () => {
+    if (extRef.current) closeExternal(extRef.current);
+  }, []);
+
   useEffect(() => {
     const down = (e: MouseEvent) => {
       const t = e.target as Node;
       if (ref.current?.contains(t) || anchor.current?.contains(t)) return;
+      // Bấm trong một khung nổi con (vd. danh sách phông trong nhóm Ribbon đang sổ xuống) thì không đóng khung cha.
+      const other = (t as Element).closest?.('.popup');
+      if (other && ref.current && other !== ref.current && other.ownerDocument === ref.current.ownerDocument && isAbove(other, ref.current)) return;
       onClose();
     };
     const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('mousedown', down);
-    document.addEventListener('keydown', key);
-    window.addEventListener('blur', onClose);
+    // Mất focus: chỉ đóng khi focus không chuyển sang một khung nổi của chính ứng dụng.
+    const blur = () => setTimeout(() => !document.hasFocus() && !focusInPopup() && onClose(), 0);
+    // Nghe cả trong tài liệu chứa nút (khung nổi lồng nhau) và trong cửa sổ nổi của chính nó.
+    const docs = new Set<Document>([document]);
+    if (anchor.current) docs.add(anchor.current.ownerDocument);
+    if (ext) docs.add(ext.win.document);
+    for (const d of docs) {
+      d.addEventListener('mousedown', down);
+      d.addEventListener('keydown', key);
+    }
+    window.addEventListener('blur', blur);
+    ext?.win.addEventListener('blur', blur);
     return () => {
-      document.removeEventListener('mousedown', down);
-      document.removeEventListener('keydown', key);
-      window.removeEventListener('blur', onClose);
+      for (const d of docs) {
+        d.removeEventListener('mousedown', down);
+        d.removeEventListener('keydown', key);
+      }
+      window.removeEventListener('blur', blur);
+      ext?.win.removeEventListener('blur', blur);
     };
-  }, [anchor, onClose]);
+  }, [anchor, onClose, ext]);
 
+  const style = ext ? { top: PAD, left: PAD } : pos;
   return createPortal(
-    <div ref={ref} className={`popup ${className}`} style={width ? { ...pos, width, minWidth: 0 } : pos}>
+    <div ref={ref} className={`popup ${className} ${ext ? 'ext' : ''}`} style={width ? { ...style, width, minWidth: 0 } : style}>
       {children}
     </div>,
-    document.body,
+    ext ? ext.root : document.body,
   );
 }
 

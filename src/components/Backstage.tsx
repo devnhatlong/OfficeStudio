@@ -77,20 +77,21 @@ export function Backstage({ app, view, setView, close, recent, docPath, docName,
           n === 'sep' ? (
             <span key={`sep${i}`} className="bs-sep" />
           ) : (
-            <button key={n.id} type="button" className={`bs-link ${view === n.id ? 'active' : ''}`} onClick={n.action ?? (() => setView(n.id as BackstageView))}>
+            <button key={n.id} type="button" title={n.label} className={`bs-link ${view === n.id ? 'active' : ''}`} onClick={n.action ?? (() => setView(n.id as BackstageView))}>
               {n.icon}
               {n.label}
             </button>
           ),
         )}
         <span className="flex" />
-        <button type="button" className={`bs-link ${view === 'about' ? 'active' : ''}`} onClick={() => setView('about')}>
+        <button type="button" title={t('bs.about')} className={`bs-link ${view === 'about' ? 'active' : ''}`} onClick={() => setView('about')}>
           <BadgeInfo size={18} />
           {t('bs.about')}
         </button>
         <button
           type="button"
           className="bs-link"
+          title={t('bs.options')}
           onClick={() => {
             // Như Word: Tùy chọn là một hộp thoại riêng, mở chồng lên tài liệu.
             close();

@@ -1,5 +1,5 @@
 // Thanh Ribbon: các tab chức năng giống trình soạn thảo văn bản quen thuộc.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Editor } from '@tiptap/react';
 import {
   ArrowDownAZ, Baseline, Bold, BookOpen, CalendarDays, CaseSensitive, Check, ChevronDown, ClipboardPaste, Code,
@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import type { AppApi, RibbonMode } from '../appTypes';
 import {
-  BigBtn, Btn, Col, Combo, Dropdown, Group, MenuBtn, MenuItem, MenuSep, MenuTitle, Popup, Row, Sep, SpinField, SplitBtn,
+  BigBtn, Btn, Col, Combo, Dropdown, Group, MenuBtn, MenuItem, MenuSep, MenuTitle, Popup, RibbonFitProvider, Row, Sep, SpinField, SplitBtn,
+  type GroupFit, type RibbonFit,
 } from './ui';
 import {
   FONTS, FONT_SIZES, STYLES, applyStyle, changeCase, currentFontFamily, currentFontSize, currentStyle, growFont, indent,
@@ -40,6 +41,26 @@ import { desktop } from '../lib/desktop';
 import { LANGS, fmtNum, useI18n, useT, type Lang, type TKey } from '../i18n';
 
 type Tab = 'home' | 'insert' | 'layout' | 'review' | 'view' | 'table' | 'picture';
+
+// Biểu tượng lớn của nhóm khi Ribbon thu gọn (như Word: Phông chữ / Đoạn văn / Kiểu).
+const FontGroupIcon = () => (
+  <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden>
+    <path d="M8 21 15 4h.6L22.6 21M10.6 15h9.8" fill="none" stroke="currentColor" strokeWidth="1.4" />
+    <rect x="5" y="23.5" width="20" height="4" fill="#1f1f1f" />
+  </svg>
+);
+const ParagraphGroupIcon = () => (
+  <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden shapeRendering="crispEdges">
+    <path d="M5 7.5h20M8 12.5h14M5 17.5h20M8 22.5h14" stroke="currentColor" strokeWidth="1.3" />
+  </svg>
+);
+const StylesGroupIcon = () => (
+  <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden>
+    <path d="M3 24 10 5h.8L17.5 24M5.6 17.5h10" fill="none" stroke="currentColor" strokeWidth="1.4" />
+    <path d="M27 7.5 19.5 17" stroke="#2b7cd3" strokeWidth="2.2" strokeLinecap="round" />
+    <path d="M19 16.5c-2 .4-3 2.3-3.6 5.2 2.8-.4 4.8-1.6 5.3-3.6z" fill="#2b7cd3" />
+  </svg>
+);
 
 /** Chú thích kiểu Word: "Đậm (Ctrl+B)". */
 const tip = (label: string, keys: string) => `${label} (${keys})`;
@@ -90,7 +111,7 @@ const RibbonDisplayButton = ({ app }: { app: AppApi }) => {
 
 export function Ribbon({ app }: { app: AppApi }) {
   const { editor } = app;
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [tab, setTab] = useState<Tab>('home');
   const ref = useRef<HTMLDivElement>(null);
   const mode = app.ribbonMode;
@@ -127,6 +148,55 @@ export function Ribbon({ app }: { app: AppApi }) {
   const inTable = editor.isActive('table');
   const onImage = editor.isActive('image');
   const active: Tab = (tab === 'table' && !inTable) || (tab === 'picture' && !onImage) ? 'home' : tab;
+
+  // ---------- Co giãn như Word: thiếu chỗ thì thu gọn nhóm từ phải sang trái ----------
+  const panelRef = useRef<HTMLDivElement>(null);
+  const fitKey = `${lang}|${active}`;
+  const [fitMap, setFitMap] = useState<{ key: string; map: Record<string, GroupFit> }>({ key: '', map: {} });
+  const widths = useRef(new Map<string, Partial<Record<GroupFit, number>>>());
+  const order = useRef<{ id: string; mode: 'button' | 'compact' | 'none' }[]>([]);
+  order.current = [];
+  const fit: RibbonFit = {
+    state: (id) => (fitMap.key === fitKey ? fitMap.map[id] : undefined) ?? 'full',
+    report: (id, f, w, m) => {
+      order.current.push({ id, mode: m });
+      const k = `${fitKey}|${id}`;
+      widths.current.set(k, { ...widths.current.get(k), [f]: w });
+    },
+  };
+  const [, setResized] = useState(0);
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setResized((n) => n + 1));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [showPanel]);
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const modes = new Map<string, 'button' | 'compact' | 'none'>();
+    for (const o of order.current) if (!modes.has(o.id)) modes.set(o.id, o.mode);
+    const ids = [...modes.keys()];
+    const w = (id: string) => widths.current.get(`${fitKey}|${id}`) ?? {};
+    // Chỗ trống: trừ lề trong của khung và nút "Hiển thị Ribbon" ở góc phải.
+    const avail = panel.clientWidth - 10 - 32;
+    let total = ids.reduce((s, id) => s + (w(id).full ?? 120), 0);
+    const map: Record<string, GroupFit> = {};
+    // Thứ tự thu gọn: nhóm chỉ-ẩn-chữ (Bộ nhớ tạm) trước tiên, rồi các nhóm khác gộp thành nút từ phải sang trái.
+    const queue = [...ids.filter((id) => modes.get(id) === 'compact'), ...ids.filter((id) => modes.get(id) === 'button').reverse()];
+    for (const id of queue) {
+      if (total <= avail) break;
+      const m = modes.get(id)!;
+      const full = w(id).full ?? 120;
+      const small = m === 'compact' ? w(id).compact ?? full - 60 : w(id).button ?? 78;
+      map[id] = m === 'compact' ? 'compact' : 'button';
+      total += small - full;
+    }
+    const cur = fitMap.key === fitKey ? fitMap.map : {};
+    const same = Object.keys(map).length === Object.keys(cur).length && Object.entries(map).every(([k, v]) => cur[k] === v);
+    if (!same || fitMap.key !== fitKey) setFitMap({ key: fitKey, map });
+  });
 
   const tabs: { id: Tab | 'file'; label: string; ctx?: boolean }[] = [
     { id: 'file', label: t('tab.file') },
@@ -170,14 +240,16 @@ export function Ribbon({ app }: { app: AppApi }) {
         )}
       </div>
       {showPanel && (
-        <div className="ribbon-panel">
-          {active === 'home' && <HomeTab app={app} />}
-          {active === 'insert' && <InsertTab app={app} />}
-          {active === 'layout' && <LayoutTab app={app} />}
-          {active === 'review' && <ReviewTab app={app} />}
-          {active === 'view' && <ViewTab app={app} />}
-          {active === 'table' && <TableTab app={app} />}
-          {active === 'picture' && <PictureTab app={app} />}
+        <div className="ribbon-panel" ref={panelRef}>
+          <RibbonFitProvider value={fit}>
+            {active === 'home' && <HomeTab app={app} />}
+            {active === 'insert' && <InsertTab app={app} />}
+            {active === 'layout' && <LayoutTab app={app} />}
+            {active === 'review' && <ReviewTab app={app} />}
+            {active === 'view' && <ViewTab app={app} />}
+            {active === 'table' && <TableTab app={app} />}
+            {active === 'picture' && <PictureTab app={app} />}
+          </RibbonFitProvider>
           <span className="flex" />
           <RibbonDisplayButton app={app} />
         </div>
@@ -219,7 +291,7 @@ function HomeTab({ app }: { app: AppApi }) {
 
   return (
     <>
-      <Group label={t('g.clipboard')} onLauncher={app.toggleClipboardPane}>
+      <Group label={t('g.clipboard')} onLauncher={app.toggleClipboardPane} collapse="compact">
         <Dropdown
           className="paste-popup"
           trigger={(toggle, open) => (
@@ -240,7 +312,7 @@ function HomeTab({ app }: { app: AppApi }) {
         </Col>
       </Group>
 
-      <Group label={t('g.font')} onLauncher={() => app.openModal({ kind: 'font' })}>
+      <Group label={t('g.font')} onLauncher={() => app.openModal({ kind: 'font' })} icon={<FontGroupIcon />}>
         <Col>
           <Row>
             <Combo
@@ -345,7 +417,7 @@ function HomeTab({ app }: { app: AppApi }) {
         </Col>
       </Group>
 
-      <Group label={t('g.paragraph')} onLauncher={() => app.openModal({ kind: 'paragraph' })}>
+      <Group label={t('g.paragraph')} onLauncher={() => app.openModal({ kind: 'paragraph' })} icon={<ParagraphGroupIcon />}>
         <Col>
           <Row>
             <SplitBtn
@@ -434,11 +506,11 @@ function HomeTab({ app }: { app: AppApi }) {
         </Col>
       </Group>
 
-      <Group label={t('g.styles')} className="styles-group">
+      <Group label={t('g.styles')} className="styles-group" icon={<StylesGroupIcon />} fitMin={246}>
         <StylesGallery editor={editor} app={app} />
       </Group>
 
-      <Group label={t('g.editing')}>
+      <Group label={t('g.editing')} icon={<Search size={B} strokeWidth={1.4} />}>
         <Col>
           <Btn icon={<Search size={I} />} label={t('find')} title={t('find.tip')} onClick={() => app.openFind('find')} />
           <Btn icon={<Replace size={I} />} label={t('replace')} title={t('replace.tip')} onClick={() => app.openFind('replace')} />
@@ -514,8 +586,8 @@ function StylesGallery({ editor, app }: { editor: Editor; app: AppApi }) {
         title={t('styles.all')}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
-          // Như Word: bảng mở rộng phủ lên đúng dải Kiểu, rộng ít nhất bằng dải và đủ chỗ cho 8 kiểu mỗi hàng.
-          setW(Math.max(galleryRef.current?.offsetWidth ?? 0, 8 * 114 + 8));
+          // Như Word: bảng mở rộng phủ lên đúng khung Kiểu và nằm trọn trong đó; số cột tự co theo độ rộng khung.
+          setW(galleryRef.current?.offsetWidth ?? 0);
           setOpen((o) => !o);
         }}
       >
@@ -591,22 +663,22 @@ function InsertTab({ app }: { app: AppApi }) {
   const c = () => editor.chain().focus();
   return (
     <>
-      <Group label={t('g.pages')}>
+      <Group label={t('g.pages')} icon={<FileText size={B} strokeWidth={1.4} />}>
         <BigBtn icon={<StickyNote size={B} />} label={t('blankPage')} title={t('blankPage.tip')} onClick={() => c().setPageBreak().setPageBreak().run()} />
         <BigBtn icon={<ScissorsLineDashed size={B} />} label={t('pageBreak')} title={t('pageBreak.tip')} onClick={() => c().setPageBreak().run()} />
       </Group>
-      <Group label={t('g.tables')}>
+      <Group label={t('g.tables')} icon={<Table size={B} strokeWidth={1.4} />}>
         <Dropdown trigger={(toggle, open) => <BigBtn icon={<Table size={B} />} label={t('table')} caret active={open} onClick={toggle} />}>
           {(close) => <TablePicker editor={editor} close={close} onMore={() => { app.openModal({ kind: 'table' }); close(); }} />}
         </Dropdown>
       </Group>
-      <Group label={t('g.illustrations')}>
+      <Group label={t('g.illustrations')} icon={<Image size={B} strokeWidth={1.4} />}>
         <BigBtn icon={<Image size={B} />} label={t('picture')} title={t('picture.tip')} onClick={app.insertImage} />
       </Group>
-      <Group label={t('g.links')}>
+      <Group label={t('g.links')} icon={<Link size={B} strokeWidth={1.4} />}>
         <BigBtn icon={<Link size={B} />} label={t('link')} title={t('link.tip')} onClick={() => app.openModal({ kind: 'link' })} />
       </Group>
-      <Group label={t('g.text')}>
+      <Group label={t('g.text')} icon={<StickyNote size={B} strokeWidth={1.4} />}>
         <Col>
           <MenuBtn icon={<CalendarDays size={I} />} label={t('dateTime')} title={t('dateTime.tip')}>
             {(close) => (
@@ -624,7 +696,7 @@ function InsertTab({ app }: { app: AppApi }) {
           <Btn icon={<Minus size={I} />} label={t('hr')} onClick={() => c().setHorizontalRule().run()} />
         </Col>
       </Group>
-      <Group label={t('g.symbols')}>
+      <Group label={t('g.symbols')} icon={<Omega size={B} strokeWidth={1.4} />}>
         <Dropdown className="symbol-popup" trigger={(toggle, open) => <BigBtn icon={<Omega size={B} />} label={t('symbol')} caret active={open} onClick={toggle} />}>
           {(close) => (
             <div className="symbol-grid">
@@ -681,7 +753,7 @@ function LayoutTab({ app }: { app: AppApi }) {
   const num = (v: unknown, d: number) => (typeof v === 'number' ? v : d);
   return (
     <>
-      <Group label={t('g.pageSetup')} onLauncher={() => app.openModal({ kind: 'page' })}>
+      <Group label={t('g.pageSetup')} onLauncher={() => app.openModal({ kind: 'page' })} icon={<FileText size={B} strokeWidth={1.4} />}>
         <MenuBtn big className="mm-popup" icon={<Maximize2 size={B} />} label={t('margins')} title={t('margins.tip')}>
           {(close) => (
             <MarginMenu
@@ -730,7 +802,7 @@ function LayoutTab({ app }: { app: AppApi }) {
         </MenuBtn>
         <BigBtn icon={<ScissorsLineDashed size={B} />} label={t('pageBreak')} onClick={() => editor.chain().focus().setPageBreak().run()} />
       </Group>
-      <Group label={t('g.paragraph')} onLauncher={() => app.openModal({ kind: 'paragraph' })}>
+      <Group label={t('g.paragraph')} onLauncher={() => app.openModal({ kind: 'paragraph' })} icon={<ParagraphGroupIcon />}>
         <Col>
           <div className="field-label">{t('indentation')}</div>
           <label className="spin">
@@ -764,15 +836,15 @@ function ReviewTab({ app }: { app: AppApi }) {
   const t = useT();
   return (
     <>
-      <Group label={t('g.proofing')}>
+      <Group label={t('g.proofing')} icon={<SpellCheck size={B} strokeWidth={1.4} />}>
         <BigBtn icon={<SpellCheck size={B} />} label={t('spelling')} title={t('spelling.tip')} active={app.spellcheck} onClick={() => app.setSpellcheck(!app.spellcheck)} />
         <BigBtn icon={<Hash size={B} />} label={t('wordCount')} onClick={() => app.openModal({ kind: 'wordcount' })} />
       </Group>
-      <Group label={t('g.search')}>
+      <Group label={t('g.search')} icon={<Search size={B} strokeWidth={1.4} />}>
         <BigBtn icon={<Search size={B} />} label={t('find')} onClick={() => app.openFind('find')} />
         <BigBtn icon={<Replace size={B} />} label={t('replace')} onClick={() => app.openFind('replace')} />
       </Group>
-      <Group label={t('g.language')}>
+      <Group label={t('g.language')} icon={<Languages size={B} strokeWidth={1.4} />}>
         <LanguageMenu big />
       </Group>
     </>
@@ -809,11 +881,11 @@ function ViewTab({ app }: { app: AppApi }) {
   const opts = useOptions();
   return (
     <>
-      <Group label={t('g.views')}>
+      <Group label={t('g.views')} icon={<BookOpen size={B} strokeWidth={1.4} />}>
         <BigBtn icon={<BookOpen size={B} />} label={t('printLayout')} active={app.viewMode === 'print'} onClick={() => app.setViewMode('print')} />
         <BigBtn icon={<Globe size={B} />} label={t('webLayout')} active={app.viewMode === 'web'} onClick={() => app.setViewMode('web')} />
       </Group>
-      <Group label={t('g.show')}>
+      <Group label={t('g.show')} icon={<SquareDashed size={B} strokeWidth={1.4} />}>
         <Col>
           <label className="check">
             <input type="checkbox" checked={app.showRuler} onChange={(e) => app.setShowRuler(e.target.checked)} /> <Ruler size={14} /> {t('ruler')}
@@ -832,15 +904,15 @@ function ViewTab({ app }: { app: AppApi }) {
           </label>
         </Col>
       </Group>
-      <Group label={t('g.zoom')}>
+      <Group label={t('g.zoom')} icon={<ZoomIn size={B} strokeWidth={1.4} />}>
         <BigBtn icon={<ZoomIn size={B} />} label={t('zoom')} onClick={() => app.openModal({ kind: 'zoom' })} />
         <BigBtn icon={<Monitor size={B} />} label="100%" onClick={() => app.setZoom(1)} />
         <BigBtn icon={<Expand size={B} />} label={t('pageWidth')} onClick={app.fitWidth} />
       </Group>
-      <Group label={t('g.language')}>
+      <Group label={t('g.language')} icon={<Languages size={B} strokeWidth={1.4} />}>
         <LanguageMenu big />
       </Group>
-      <Group label={t('g.info')}>
+      <Group label={t('g.info')} icon={<Info size={B} strokeWidth={1.4} />}>
         <BigBtn icon={<Info size={B} />} label={t('about')} onClick={() => app.openModal({ kind: 'about' })} />
       </Group>
     </>
@@ -854,7 +926,7 @@ function TableTab({ app }: { app: AppApi }) {
   const c = () => editor.chain().focus();
   return (
     <>
-      <Group label={t('g.rowsCols')}>
+      <Group label={t('g.rowsCols')} icon={<Rows3 size={B} strokeWidth={1.4} />}>
         <Col>
           <Btn icon={<BetweenHorizontalStart size={I} />} label={t('row.above')} onClick={() => c().addRowBefore().run()} />
           <Btn icon={<BetweenHorizontalEnd size={I} />} label={t('row.below')} onClick={() => c().addRowAfter().run()} />
@@ -866,11 +938,11 @@ function TableTab({ app }: { app: AppApi }) {
           <Btn icon={<Columns3 size={I} />} label={t('col.delete')} onClick={() => c().deleteColumn().run()} />
         </Col>
       </Group>
-      <Group label={t('g.merge')}>
+      <Group label={t('g.merge')} icon={<TableCellsMerge size={B} strokeWidth={1.4} />}>
         <BigBtn icon={<TableCellsMerge size={B} />} label={t('cells.merge')} disabled={!editor.can().mergeCells()} onClick={() => c().mergeCells().run()} />
         <BigBtn icon={<TableCellsSplit size={B} />} label={t('cells.split')} disabled={!editor.can().splitCell()} onClick={() => c().splitCell().run()} />
       </Group>
-      <Group label={t('g.tableStyle')}>
+      <Group label={t('g.tableStyle')} icon={<Paintbrush size={B} strokeWidth={1.4} />}>
         <Col>
           <Btn icon={<Table size={I} />} label={t('headerRow')} onClick={() => c().toggleHeaderRow().run()} />
           <Btn icon={<Table size={I} />} label={t('headerCol')} onClick={() => c().toggleHeaderColumn().run()} />
@@ -888,7 +960,7 @@ function TableTab({ app }: { app: AppApi }) {
           )}
         </Dropdown>
       </Group>
-      <Group label={t('g.delete')}>
+      <Group label={t('g.delete')} icon={<Trash size={B} strokeWidth={1.4} />}>
         <BigBtn icon={<Trash size={B} />} label={t('table.delete')} onClick={() => c().deleteTable().run()} />
       </Group>
     </>
@@ -910,7 +982,7 @@ function PictureTab({ app }: { app: AppApi }) {
   };
   return (
     <>
-      <Group label={t('img.arrange')}>
+      <Group label={t('img.arrange')} icon={<Columns3 size={B} strokeWidth={1.4} />}>
         <MenuBtn big icon={<WrapIconSmall mode={a.wrap} />} label={t('img.wrapBtn')}>
           {(close) => (
             <>
@@ -935,7 +1007,7 @@ function PictureTab({ app }: { app: AppApi }) {
           )}
         </MenuBtn>
       </Group>
-      <Group label={t('img.sizeGroup')} onLauncher={() => app.openModal({ kind: 'imageLayout', tab: 'size' })}>
+      <Group label={t('img.sizeGroup')} onLauncher={() => app.openModal({ kind: 'imageLayout', tab: 'size' })} icon={<Maximize2 size={B} strokeWidth={1.4} />}>
         <Col>
           <label className="pic-size">
             <MoveVertical size={14} />
@@ -948,7 +1020,7 @@ function PictureTab({ app }: { app: AppApi }) {
         </Col>
         <BigBtn icon={<Image size={B} />} label={t('img.resetSize')} onClick={() => setImageAttrs(editor, { width: null, height: null, rotate: 0, flipH: false, flipV: false })} />
       </Group>
-      <Group label={t('g.delete')}>
+      <Group label={t('g.delete')} icon={<Trash size={B} strokeWidth={1.4} />}>
         <BigBtn icon={<Trash size={B} />} label={t('picture.delete')} onClick={() => editor.chain().focus().deleteSelection().run()} />
       </Group>
     </>

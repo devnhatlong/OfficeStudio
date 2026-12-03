@@ -145,7 +145,7 @@ export function OptionsDialog({ app, close, initialTab = 'general' }: { app: App
                 <span>{t('opt.userName')}</span>
                 <input className="opt-input" style={{ width: 260 }} value={o.userName} onChange={(e) => set('userName', e.target.value)} />
                 <span>{t('opt.initials')}</span>
-                <input className="opt-input" style={{ width: 90 }} maxLength={9} value={o.initials} onChange={(e) => set('initials', e.target.value)} />
+                <input className="opt-input" style={{ width: 260 }} maxLength={9} value={o.initials} onChange={(e) => set('initials', e.target.value)} />
               </div>
               <p className="opt-hint">{t('opt.userNameNote')}</p>
             </Section>

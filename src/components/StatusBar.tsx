@@ -27,7 +27,7 @@ export function StatusBar({ app, page, pages }: { app: AppApi; page: number; pag
       <span className="sb-lang">
         <LanguageMenu />
       </span>
-      <button type="button" className={`sb-item ${app.spellcheck ? '' : 'off'}`} title={t('sb.spellTip')} onClick={() => app.setSpellcheck(!app.spellcheck)}>
+      <button type="button" className={`sb-item sb-spell ${app.spellcheck ? '' : 'off'}`} title={t('sb.spellTip')} onClick={() => app.setSpellcheck(!app.spellcheck)}>
         <SpellCheck size={14} /> {app.spellcheck ? t('sb.spellOn') : t('sb.spellOff')}
       </button>
       <span className="flex" />
@@ -37,7 +37,7 @@ export function StatusBar({ app, page, pages }: { app: AppApi; page: number; pag
       <button type="button" className={`sb-icon ${app.viewMode === 'web' ? 'active' : ''}`} title={t('webLayout')} onClick={() => app.setViewMode('web')}>
         <Globe size={15} />
       </button>
-      <button type="button" className="sb-icon" title={t('sb.zoomOut')} onClick={() => step(-0.1)}>
+      <button type="button" className="sb-icon sb-zoom-step" title={t('sb.zoomOut')} onClick={() => step(-0.1)}>
         <Minus size={13} />
       </button>
       <input
@@ -54,7 +54,7 @@ export function StatusBar({ app, page, pages }: { app: AppApi; page: number; pag
         }}
         title={t('zoom')}
       />
-      <button type="button" className="sb-icon" title={t('sb.zoomIn')} onClick={() => step(0.1)}>
+      <button type="button" className="sb-icon sb-zoom-step" title={t('sb.zoomIn')} onClick={() => step(0.1)}>
         <Plus size={13} />
       </button>
       <button type="button" className="sb-item zoom-pct" title={t('sb.zoomDialog')} onClick={() => app.openModal({ kind: 'zoom' })}>
