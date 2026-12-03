@@ -38,6 +38,25 @@
   margin: 10pt 1.52cm 8pt;
 }
 
+/* Trích dẫn Đậm (Intense Quote) như Word: chữ nghiêng màu nhấn, kẻ trên/dưới. */
+.doc p[data-style='intense-quote'] {
+  font-style: italic;
+  color: #4472c4;
+  text-align: center;
+  margin: 18pt 1.52cm 18pt;
+  padding: 10pt 0;
+  border-top: 1px solid #4472c4;
+  border-bottom: 1px solid #4472c4;
+}
+
+/* Đoạn Danh sách (List Paragraph): thụt trái 1,27 cm, không cách giữa các đoạn cùng kiểu liền nhau. */
+.doc p[data-style='list-paragraph'] {
+  margin-left: 1.27cm;
+}
+.doc p[data-style='list-paragraph']:has(+ p[data-style='list-paragraph']) {
+  margin-bottom: 0;
+}
+
 .doc h1,
 .doc h2,
 .doc h3 {

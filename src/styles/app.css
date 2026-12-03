@@ -1170,3 +1170,12 @@ body.wrap-measuring .ProseMirror img, body.wrap-measuring .img-ov, body.wrap-mea
 .about-ver { color: var(--accent); font-weight: 600; }
 .about-mail { color: var(--accent); }
 .about-copy { margin-top: 18px; }
+
+/* Bảng Kiểu mở rộng: phủ lên dải Kiểu như Word, nhiều cột */
+.styles-popup { padding: 0 0 4px; }
+.styles-popup .styles-grid { grid-template-columns: repeat(auto-fill, 112px); justify-content: start; gap: 2px; padding: 3px; }
+.styles-popup .styles-grid .style-item { border-color: transparent; width: 112px; height: 64px; }
+.styles-popup .styles-grid .style-item:hover { border-color: #b9d8d1; }
+.styles-popup .styles-grid .style-item.active { border-color: var(--accent); }
+.styles-popup .menu-item { margin: 0 4px; }
+.as-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }

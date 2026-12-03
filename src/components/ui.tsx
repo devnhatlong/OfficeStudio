@@ -81,7 +81,22 @@ export const Col = ({ children }: { children: ReactNode }) => <div className="co
 export const Sep = () => <span className="sep" />;
 
 /** Khung nổi gắn với một phần tử (vẽ qua portal để không bị Ribbon cắt). */
-export function Popup({ anchor, onClose, children, className = '', width }: { anchor: RefObject<HTMLElement | null>; onClose: () => void; children: ReactNode; className?: string; width?: number }) {
+export function Popup({
+  anchor,
+  onClose,
+  children,
+  className = '',
+  width,
+  cover,
+}: {
+  anchor: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  children: ReactNode;
+  className?: string;
+  width?: number;
+  /** Phủ lên đúng phần tử gốc (như bảng Kiểu mở rộng của Word) thay vì mở ngay bên dưới. */
+  cover?: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ top: -9999, left: -9999 });
 
@@ -90,13 +105,13 @@ export function Popup({ anchor, onClose, children, className = '', width }: { an
     const el = ref.current;
     if (!a || !el) return;
     let left = a.left;
-    let top = a.bottom + 2;
+    let top = cover ? a.top : a.bottom + 2;
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     if (left + w > window.innerWidth - 6) left = Math.max(6, window.innerWidth - w - 6);
     if (top + h > window.innerHeight - 6) top = Math.max(6, a.top - h - 2);
     setPos({ top, left });
-  }, [anchor]);
+  }, [anchor, cover]);
 
   useEffect(() => {
     const down = (e: MouseEvent) => {

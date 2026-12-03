@@ -25,6 +25,7 @@ export type ModalState =
   | { kind: 'caption' }
   | { kind: 'iconPicker' }
   | { kind: 'options' }
+  | { kind: 'applyStyles' }
   | { kind: 'recover'; data: RecoveryData };
 
 /** Bản tự phục hồi của tài liệu chưa lưu (Tùy chọn ▸ Lưu ▸ Tự phục hồi). */

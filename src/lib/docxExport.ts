@@ -322,7 +322,14 @@ function paragraphProps(attrs: Record<string, any> = {}) {
     }
     p.border = border;
   }
-  const style = { title: 'Title', subtitle: 'Subtitle', quote: 'Quote', 'no-spacing': 'NoSpacing' }[
+  const style = {
+    title: 'Title',
+    subtitle: 'Subtitle',
+    quote: 'Quote',
+    'intense-quote': 'IntenseQuote',
+    'list-paragraph': 'ListParagraph',
+    'no-spacing': 'NoSpacing',
+  }[
     attrs.styleName as string
   ];
   if (style) p.style = style;
@@ -626,6 +633,23 @@ export async function exportDocx(doc: JSONContent, page: PageSettings, title: st
           paragraph: { alignment: AlignmentType.CENTER, indent: { left: 864, right: 864 }, spacing: { before: 200, after: 160 } },
         },
         { id: 'NoSpacing', name: 'No Spacing', basedOn: 'Normal', paragraph: { spacing: { after: 0, line: 240 } } },
+        {
+          id: 'IntenseQuote',
+          name: 'Intense Quote',
+          basedOn: 'Normal',
+          next: 'Normal',
+          run: { italics: true, color: '4472C4' },
+          paragraph: {
+            alignment: AlignmentType.CENTER,
+            indent: { left: 864, right: 864 },
+            spacing: { before: 360, after: 360 },
+            border: {
+              top: { style: BorderStyle.SINGLE, size: 4, color: '4472C4', space: 10 },
+              bottom: { style: BorderStyle.SINGLE, size: 4, color: '4472C4', space: 10 },
+            },
+          },
+        },
+        { id: 'ListParagraph', name: 'List Paragraph', basedOn: 'Normal', paragraph: { indent: { left: 720 }, contextualSpacing: true } },
       ],
     },
     sections: [

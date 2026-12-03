@@ -1,6 +1,6 @@
 // Tập hợp phần mở rộng của trình soạn thảo + các node/thuộc tính tuỳ biến kiểu Word.
 import { Extension, Node } from '@tiptap/react';
-import type { CommandProps } from '@tiptap/react';
+import type { CommandProps, Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { TextStyleKit } from '@tiptap/extension-text-style';
 import { Highlight } from '@tiptap/extension-highlight';
@@ -189,7 +189,7 @@ export const ParagraphFormat = Extension.create({
             parseHTML: (el) => {
               const d = el.getAttribute('data-style');
               if (d) return d;
-              for (const c of ['title', 'subtitle', 'quote', 'no-spacing']) if (el.classList.contains(c)) return c;
+              for (const c of ['title', 'subtitle', 'quote', 'intense-quote', 'list-paragraph', 'no-spacing']) if (el.classList.contains(c)) return c;
               return null;
             },
             renderHTML: (a) => (a.styleName ? { 'data-style': a.styleName } : {}),
@@ -431,6 +431,9 @@ const WordFontKeys = Extension.create({
       'Mod-[': () => stepFont(e, -1),
       // Chỉ số dưới / trên.
       'Mod-=': () => e.commands.toggleSubscript(),
+      // Microsoft 365 ghi "Ctrl+Shift+_" cho Chỉ số dưới.
+      'Mod-Shift-_': () => e.commands.toggleSubscript(),
+      'Mod-Shift--': () => e.commands.toggleSubscript(),
       'Mod-Shift-=': () => e.commands.toggleSuperscript(),
       'Mod-Shift-+': () => e.commands.toggleSuperscript(),
       // Gạch chân: Ctrl+U bỏ cả kiểu gạch chân đặc biệt; Ctrl+Shift+D gạch chân đôi.
@@ -455,13 +458,70 @@ const WordFontKeys = Extension.create({
       'Shift-F3': () => cycleCase(e),
       // Tô sáng bằng màu vừa dùng.
       'Mod-Alt-h': () => e.chain().focus().toggleHighlight({ color: lastUsed.highlight }).run(),
-      // Không có trong Word: chặn phím mặc định của TipTap.
+      // Căn lề (đặt ở đây với ưu tiên cao để thắng Ctrl+E "mã" mặc định của TipTap).
+      'Mod-l': () => e.commands.setTextAlign('left'),
+      'Mod-e': () => e.commands.setTextAlign('center'),
+      'Mod-r': () => e.commands.setTextAlign('right'),
+      'Mod-j': () => e.commands.setTextAlign('justify'),
+      // Ctrl+Shift+B = Đậm, Ctrl+Shift+L = Dấu đầu dòng (kiểu List Bullet) như Word.
+      'Mod-Shift-b': () => e.commands.toggleBold(),
+      'Mod-Shift-l': () => e.chain().focus().toggleBulletList().run(),
+      // Ctrl+0: thêm / bỏ 12 pt trước đoạn.
+      'Mod-0': () => {
+        const sb = Number(e.state.selection.$from.parent.attrs.spaceBefore) || 0;
+        return e.chain().focus().setParagraphFormat({ spaceBefore: sb > 0 ? 0 : 12 }).run();
+      },
+      // Ctrl+Q: bỏ định dạng đoạn trực tiếp (giữ kiểu).
+      'Mod-q': () => {
+        const keys = ['textAlign', 'indentLeft', 'indentRight', 'indentFirst', 'spaceBefore', 'spaceAfter', 'lineHeight', 'lineRule', 'linePt', 'contextual', 'tabs'];
+        return e.chain().focus().resetAttributes('paragraph', keys).resetAttributes('heading', keys).run();
+      },
+      // Ctrl+T / Ctrl+Shift+T: thụt treo thêm / bớt một nấc (1,27 cm); dòng đầu giữ nguyên chỗ.
+      'Mod-t': () => hanging(e, 1),
+      'Mod-Shift-t': () => hanging(e, -1),
+      // Ký hiệu (Tự sửa của Word): Ctrl+Alt+C ©, Ctrl+Alt+R ®, Ctrl+Alt+T ™, Ctrl+Alt+. …
+      'Mod-Alt-c': () => e.commands.insertContent('©'),
+      'Mod-Alt-r': () => e.commands.insertContent('®'),
+      'Mod-Alt-t': () => e.commands.insertContent('™'),
+      'Mod-Alt-.': () => e.commands.insertContent('…'),
+      // Alt+Shift+D / T: chèn ngày / giờ hiện tại.
+      'Alt-Shift-d': () => e.commands.insertContent(nowText('date')),
+      'Alt-Shift-t': () => e.commands.insertContent(nowText('time')),
+      // Phím mặc định của TipTap không có (hoặc khác nghĩa) trong Word: chặn lại.
       'Mod-,': () => true,
       'Mod-.': () => true,
       'Mod-Shift-s': () => true,
+      'Mod-Shift-e': () => true,
+      'Mod-Shift-r': () => true,
+      'Mod-Shift-j': () => true,
+      'Mod-Shift-7': () => true,
+      'Mod-Shift-8': () => true,
+      'Mod-Alt-0': () => true,
+      'Mod-Alt-4': () => true,
+      'Mod-Alt-5': () => true,
+      'Mod-Alt-6': () => true,
     };
   },
 });
+
+/** Ctrl+T / Ctrl+Shift+T của Word: dời lề trái một nấc tab, giữ dòng đầu tại chỗ (thụt treo). */
+function hanging(e: Editor, dir: 1 | -1) {
+  const a = e.state.selection.$from.parent.attrs;
+  const left = Number(a.indentLeft) || 0;
+  const firstAbs = left + (Number(a.indentFirst) || 0); // vị trí dòng đầu
+  const nextLeft = Math.max(0, Math.round((left + dir * 1.27) * 100) / 100);
+  if (nextLeft === left) return true;
+  return e.chain().focus().setParagraphFormat({ indentLeft: nextLeft, indentFirst: Math.round((firstAbs - nextLeft) * 100) / 100 }).run();
+}
+
+/** Ngày / giờ hiện tại theo ngôn ngữ giao diện (Alt+Shift+D / Alt+Shift+T). */
+function nowText(kind: 'date' | 'time') {
+  const d = new Date();
+  const vi = document.documentElement.lang !== 'en';
+  const p = (n: number) => String(n).padStart(2, '0');
+  if (kind === 'time') return vi ? `${p(d.getHours())}:${p(d.getMinutes())}` : d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return vi ? `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}` : `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`;
+}
 
 export function buildExtensions(layout: PageLayout, tabConfig: TabConfig) {  return [
     StarterKit.configure({

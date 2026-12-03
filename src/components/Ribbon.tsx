@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import type { AppApi, RibbonMode } from '../appTypes';
 import {
-  BigBtn, Btn, Col, Combo, Dropdown, Group, MenuBtn, MenuItem, MenuSep, MenuTitle, Row, Sep, SpinField, SplitBtn,
+  BigBtn, Btn, Col, Combo, Dropdown, Group, MenuBtn, MenuItem, MenuSep, MenuTitle, Popup, Row, Sep, SpinField, SplitBtn,
 } from './ui';
 import {
   FONTS, FONT_SIZES, STYLES, applyStyle, changeCase, currentFontFamily, currentFontSize, currentStyle, growFont, indent,
@@ -236,7 +236,7 @@ function HomeTab({ app }: { app: AppApi }) {
         <Col>
           <Btn icon={<CutIcon />} label={t('cut')} title={t('cut.tip')} onClick={() => edit('cut')} disabled={editor.state.selection.empty} />
           <Btn icon={<CopyIcon />} label={t('copy')} title={t('copy.tip')} onClick={() => edit('copy')} disabled={editor.state.selection.empty} />
-          <Btn icon={<FormatPainterIcon />} label={t('painter')} title={t('painter.tip')} active={!!app.painter} onClick={app.togglePainter} />
+          <Btn icon={<FormatPainterIcon />} label={t('painter')} title={`${tip(t('painter'), 'Ctrl+Shift+C')}\n${t('painter.tip')}`} active={!!app.painter} onClick={app.togglePainter} />
         </Col>
       </Group>
 
@@ -262,8 +262,8 @@ function HomeTab({ app }: { app: AppApi }) {
               onCommit={(v) => (v ? setFontSize(editor, parseFloat(v.replace(',', '.'))) : editor.commands.focus())}
             />
             <Sep />
-            <Btn icon={<GrowFontIcon />} title={tip(t('grow'), 'Ctrl+>')} onClick={() => growFont(editor, 1)} />
-            <Btn icon={<ShrinkFontIcon />} title={tip(t('shrink'), 'Ctrl+<')} onClick={() => growFont(editor, -1)} />
+            <Btn icon={<GrowFontIcon />} title={tip(t('grow'), 'Ctrl+Shift+>')} onClick={() => growFont(editor, 1)} />
+            <Btn icon={<ShrinkFontIcon />} title={tip(t('shrink'), 'Ctrl+Shift+<')} onClick={() => growFont(editor, -1)} />
             <Sep />
             <MenuBtn icon={<ChangeCaseIcon />} title={tip(t('case'), 'Shift+F3')}>
               {(close) => (
@@ -282,7 +282,7 @@ function HomeTab({ app }: { app: AppApi }) {
             <Btn icon={<ItalicIcon />} title={tip(t('italic'), 'Ctrl+I')} active={editor.isActive('italic')} onClick={() => c().toggleItalic().run()} />
             <Btn icon={<UnderlineIcon />} title={tip(t('underline'), 'Ctrl+U')} active={editor.isActive('underline')} onClick={() => c().toggleUnderline().run()} />
             <Btn icon={<StrikeIcon />} title={t('strike')} active={editor.isActive('strike')} onClick={() => c().toggleStrike().run()} />
-            <Btn icon={<SubscriptIcon />} title={tip(t('sub'), 'Ctrl+=')} active={editor.isActive('subscript')} onClick={() => c().toggleSubscript().run()} />
+            <Btn icon={<SubscriptIcon />} title={tip(t('sub'), 'Ctrl+Shift+_')} active={editor.isActive('subscript')} onClick={() => c().toggleSubscript().run()} />
             <Btn icon={<SuperscriptIcon />} title={tip(t('sup'), 'Ctrl+Shift++')} active={editor.isActive('superscript')} onClick={() => c().toggleSuperscript().run()} />
             <Sep />
             <SplitBtn
@@ -374,7 +374,7 @@ function HomeTab({ app }: { app: AppApi }) {
             <Btn icon={<SortIcon />} title={t('sort')} onClick={() => app.openModal({ kind: 'sort' })} />
 
             <Sep />
-            <Btn icon={<PilcrowIcon />} title={t('marks')} active={app.showMarks} onClick={() => app.setShowMarks(!app.showMarks)} />
+            <Btn icon={<PilcrowIcon />} title={tip(t('marks'), 'Ctrl+*')} active={app.showMarks} onClick={() => app.setShowMarks(!app.showMarks)} />
           </Row>
           <Row>
             <Btn icon={<AlignIcon align="left" />} title={t('align.left')} active={isAlign('left')} onClick={() => align('left')} />
@@ -435,7 +435,7 @@ function HomeTab({ app }: { app: AppApi }) {
       </Group>
 
       <Group label={t('g.styles')} className="styles-group">
-        <StylesGallery editor={editor} />
+        <StylesGallery editor={editor} app={app} />
       </Group>
 
       <Group label={t('g.editing')}>
@@ -480,9 +480,13 @@ export function StylesGrid({ editor, close }: { editor: Editor; close: () => voi
   );
 }
 
-function StylesGallery({ editor }: { editor: Editor }) {
+function StylesGallery({ editor, app }: { editor: Editor; app: AppApi }) {
   const t = useT();
   const cur = currentStyle(editor);
+  const galleryRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [w, setW] = useState(0);
+  const close = () => setOpen(false);
   const item = (s: (typeof STYLES)[number], close?: () => void) => {
     const label = t(`style.${s.id}` as TKey);
     return (
@@ -502,27 +506,55 @@ function StylesGallery({ editor }: { editor: Editor }) {
     );
   };
   return (
-    <div className="styles-gallery">
+    <div className="styles-gallery" ref={galleryRef}>
       <div className="styles-strip">{STYLES.map((s) => item(s))}</div>
-      <Dropdown
-        className="styles-popup"
-        trigger={(toggle) => (
-          <button type="button" className="styles-more" title={t('styles.all')} onMouseDown={(e) => e.preventDefault()} onClick={toggle}>
-            <ChevronDown size={12} />
-          </button>
-        )}
+      <button
+        type="button"
+        className="styles-more"
+        title={t('styles.all')}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => {
+          // Như Word: bảng mở rộng phủ lên đúng dải Kiểu, rộng ít nhất bằng dải và đủ chỗ cho 8 kiểu mỗi hàng.
+          setW(Math.max(galleryRef.current?.offsetWidth ?? 0, 8 * 114 + 8));
+          setOpen((o) => !o);
+        }}
       >
-        {(close) => (
-          <>
-            <div className="styles-grid">{STYLES.map((s) => item(s, close))}</div>
-            <MenuSep />
-            <MenuItem icon={<RemoveFormatting size={I} />} label={t('clearFormat.short')} onClick={() => { editor.chain().focus().unsetAllMarks().clearNodes().setParagraphStyle(null).run(); close(); }} />
-          </>
-        )}
-      </Dropdown>
+        <ChevronDown size={12} />
+      </button>
+      {open && (
+        <Popup anchor={galleryRef} onClose={close} className="styles-popup" width={w} cover>
+          <div className="styles-grid">{STYLES.map((s) => item(s, close))}</div>
+          <MenuSep />
+          <MenuItem
+            icon={<RemoveFormatting size={I} />}
+            label={t('clearFormat.short')}
+            onClick={() => {
+              editor.chain().focus().unsetAllMarks().clearNodes().setParagraphStyle(null).run();
+              close();
+            }}
+          />
+          <MenuItem
+            icon={<ApplyStylesIcon />}
+            label={t('styles.applyStyles')}
+            hint="Ctrl+Shift+S"
+            onClick={() => {
+              close();
+              app.openModal({ kind: 'applyStyles' });
+            }}
+          />
+        </Popup>
+      )}
     </div>
   );
 }
+
+/** Biểu tượng "Áp dụng Kiểu": chữ A với mũi tên (như Word). */
+const ApplyStylesIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+    <path d="M1.5 13 5.5 2h1L10.5 13M3 9h5" fill="none" stroke="currentColor" strokeWidth="1.1" />
+    <path d="M9 12.5h5.5M12.5 10.5l2 2-2 2" fill="none" stroke="#2b7cd3" strokeWidth="1.2" />
+  </svg>
+);
 
 // ======================= CHÈN =======================
 const SYMBOLS = '© ® ™ € £ ¥ ₫ ° ± × ÷ ≠ ≈ ≤ ≥ ∞ √ ∑ ∏ ∫ π Ω α β γ δ λ µ σ φ → ← ↑ ↓ ↔ ⇒ ⇔ • … – - « » “ ” ‘ ’ ¶ § † ‡ ✓ ✔ ✗ ✘ ★ ☆ ♥ ♦ ♣ ♠ ☎ ✉ ☐ ☑ ☒ ½ ¼ ¾ ² ³ ‰ ∆ ∈ ∉ ∩ ∪ ⊂ ⊃ ∀ ∃'.split(' ');

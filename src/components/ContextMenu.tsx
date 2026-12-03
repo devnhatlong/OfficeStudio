@@ -129,8 +129,8 @@ function MiniToolbar({ app, close }: { app: AppApi; close: () => void }) {
               close();
             }}
           />
-          <Btn icon={<GrowFontIcon />} title={`${t('grow')} (Ctrl+>)`} onClick={() => growFont(editor, 1)} />
-          <Btn icon={<ShrinkFontIcon />} title={`${t('shrink')} (Ctrl+<)`} onClick={() => growFont(editor, -1)} />
+          <Btn icon={<GrowFontIcon />} title={`${t('grow')} (Ctrl+Shift+>)`} onClick={() => growFont(editor, 1)} />
+          <Btn icon={<ShrinkFontIcon />} title={`${t('shrink')} (Ctrl+Shift+<)`} onClick={() => growFont(editor, -1)} />
           <Btn icon={<FormatPainterIcon />} title={t('painter')} active={!!app.painter} onClick={done(app.togglePainter)} />
         </div>
         <div className="mini-row">

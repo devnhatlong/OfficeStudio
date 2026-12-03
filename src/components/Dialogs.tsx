@@ -1,5 +1,5 @@
 // Các hộp thoại: liên kết, đếm từ, thu phóng, đoạn văn, thiết lập trang, phông chữ, bảng, giới thiệu.
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { AppApi, ModalState } from '../appTypes';
 import { Combo, Modal, SpinField } from './ui';
 import { FontDialog } from './FontDialog';
@@ -13,7 +13,7 @@ import { TabsDialog } from './TabsDialog';
 import { DefineBulletDialog, DefineMultilevelDialog, DefineNumberDialog, NumberingValueDialog, SortDialog } from './ListDialogs';
 import { AppLogo } from './TitleBar';
 import { ParagraphDialog } from './ParagraphDialog';
-import { FONTS, FONT_SIZES, currentFontFamily, currentFontSize, setFontSize } from '../editor/format';
+import { FONTS, FONT_SIZES, STYLES, applyStyle, currentFontFamily, currentFontSize, currentStyle, setFontSize } from '../editor/format';
 import { PAPERS, pageSizeCm, type PaperKey, type PageSettings } from '../lib/page';
 import { fmtNum, useI18n, useT, type TKey } from '../i18n';
 
@@ -98,7 +98,44 @@ export function Dialogs(props: Props) {
       return <OptionsDialog app={props.app} close={props.close} />;
     case 'recover':
       return <RecoverDialog {...props} />;
+    case 'applyStyles':
+      return <ApplyStylesDialog {...props} />;
   }
+}
+
+/** Áp dụng Kiểu (Ctrl+Shift+S) như Word: gõ hoặc chọn tên kiểu rồi Áp dụng. */
+function ApplyStylesDialog({ app, close }: Props) {
+  const t = useT();
+  const names = STYLES.map((s) => ({ id: s.id, label: t(`style.${s.id}` as TKey) }));
+  const curId = currentStyle(app.editor);
+  const [name, setNameState] = useState(names.find((n) => n.id === curId)?.label ?? names[0].label);
+  // Enter trong ô vừa chốt tên vừa áp dụng ngay trong cùng một sự kiện → đọc tên mới nhất qua ref.
+  const nameRef = useRef(name);
+  const setName = (v: string) => {
+    nameRef.current = v;
+    setNameState(v);
+  };
+  const apply = () => {
+    const v = nameRef.current;
+    const hit = names.find((n) => n.label.toLowerCase() === v.trim().toLowerCase());
+    if (!hit) return;
+    close();
+    applyStyle(app.editor, hit.id);
+  };
+  return (
+    <Modal title={t('styles.applyTitle')} onClose={close} width={340} footer={<Buttons onOk={() => apply()} close={close} />}>
+      <div className="as-row" onKeyDown={(e) => e.key === 'Enter' && apply()}>
+        <span>{t('styles.styleName')}</span>
+        <Combo
+          value={name}
+          options={names.map((n) => n.label)}
+          width={210}
+          title={t('styles.styleName')}
+          onCommit={(v) => setName(v)}
+        />
+      </div>
+    </Modal>
+  );
 }
 
 /** Khởi động sau khi đóng bất thường: khôi phục bản tự lưu của tài liệu chưa lưu. */

@@ -520,9 +520,22 @@ export default function App() {
       else if (e.key === 'Escape' && penRef.current) setHighlightPen(null);
       else if (e.key === 'Escape' && a.ribbonMode === 'full') a.setRibbonMode('always');
       else if (mod && e.key === 'F1') a.setRibbonMode(a.ribbonMode === 'always' ? 'tabs' : 'always');
+      // Như Word: F12 Lưu thành, Shift+F12 Lưu, Ctrl+F12 Mở, Ctrl+F2 Xem trước khi in.
+      else if (mod && e.key === 'F12') void a.openDoc();
+      else if (e.shiftKey && e.key === 'F12') void a.save();
       else if (e.key === 'F12') void a.saveAs();
-      else if (mod && e.shiftKey && k === 's') void a.saveAs();
+      else if (mod && e.key === 'F2') a.openBackstage('print');
+      // Như Word: Ctrl+Shift+S mở "Áp dụng Kiểu" (Lưu thành là F12).
+      else if (mod && e.shiftKey && !e.altKey && k === 's') a.openModal({ kind: 'applyStyles' });
+      // Ctrl+Alt+V: Dán Đặc biệt; Ctrl+Shift+V: dán chỉ giữ văn bản (Microsoft 365).
+      else if (mod && e.altKey && !e.shiftKey && k === 'v') a.openModal({ kind: 'pasteSpecial' });
       else if (mod && e.shiftKey && k === 'v') desktop?.edit('pasteAndMatchStyle');
+      // Ctrl+Shift+C: sao chép định dạng (Format Painter).
+      else if (mod && e.shiftKey && !e.altKey && k === 'c') a.togglePainter();
+      // Ctrl+* (Ctrl+Shift+8): hiện / ẩn dấu định dạng ¶.
+      else if (mod && !e.altKey && (e.key === '*' || (e.shiftKey && e.code === 'Digit8'))) a.setShowMarks(!a.showMarks);
+      // Ctrl+W: đóng tài liệu (hỏi lưu nếu chưa lưu).
+      else if (mod && !e.shiftKey && !e.altKey && k === 'w') window.close();
       else if (mod && !e.shiftKey && !e.altKey && k === 's') void a.save();
       else if (mod && !e.shiftKey && !e.altKey && k === 'o') void a.openDoc();
       else if (mod && !e.shiftKey && !e.altKey && k === 'n') void a.newDoc();
@@ -530,7 +543,6 @@ export default function App() {
       else if (mod && !e.shiftKey && !e.altKey && k === 'f') a.openFind('find');
       else if (mod && !e.shiftKey && !e.altKey && k === 'h') a.openFind('replace');
       else if (mod && !e.shiftKey && !e.altKey && k === 'k') a.openModal({ kind: 'link' });
-      else if (mod && k === '0') a.setZoom(1);
       // Phông chữ (như Word): Ctrl+D mở hộp thoại; Ctrl+Shift+F / P vào ô Phông / Cỡ (Ribbon ẩn thì mở hộp thoại).
       else if (mod && !e.shiftKey && !e.altKey && k === 'd') a.openModal({ kind: 'font' });
       else if (mod && e.shiftKey && !e.altKey && (k === 'f' || k === 'p')) {

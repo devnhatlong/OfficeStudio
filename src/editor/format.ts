@@ -2,6 +2,7 @@
 import type { Editor } from '@tiptap/react';
 import type { Mark, Node as PMNode } from '@tiptap/pm/model';
 import type { CSSProperties } from 'react';
+import { applyFxPatch } from './fontFx';
 
 export const DEFAULT_FONT = 'Times New Roman';
 export const DEFAULT_SIZE = 13; // pt
@@ -30,18 +31,32 @@ export interface StyleDef {
   preview: CSSProperties;
 }
 
+/** Màu nhấn (Accent 1) của các kiểu dựng sẵn như Word. */
+export const ACCENT = '#4472c4';
+
+// Thứ tự như bộ Kiểu Nhanh mặc định của Word.
 export const STYLES: StyleDef[] = [
   { id: 'normal', kind: 'paragraph', preview: {} },
   { id: 'no-spacing', kind: 'paragraph', preview: {} },
-  { id: 'heading1', kind: 'heading', preview: { color: '#1d4f91', fontSize: 15 } },
-  { id: 'heading2', kind: 'heading', preview: { color: '#1d4f91', fontSize: 13 } },
-  { id: 'heading3', kind: 'heading', preview: { color: '#173e72', fontSize: 12 } },
+  { id: 'heading1', kind: 'heading', preview: { color: '#1d4f91', fontSize: 15, fontWeight: 700 } },
+  { id: 'heading2', kind: 'heading', preview: { color: '#1d4f91', fontSize: 13, fontWeight: 700 } },
+  { id: 'heading3', kind: 'heading', preview: { color: '#173e72', fontSize: 12, fontWeight: 700 } },
   { id: 'title', kind: 'paragraph', preview: { fontSize: 19, fontFamily: 'Calibri Light' } },
   { id: 'subtitle', kind: 'paragraph', preview: { color: '#5a5a5a', letterSpacing: 1 } },
-  { id: 'quote', kind: 'paragraph', preview: { fontStyle: 'italic', color: '#404040' } },
   { id: 'subtle-emphasis', kind: 'char', preview: { fontStyle: 'italic', color: '#595959' } },
   { id: 'emphasis', kind: 'char', preview: { fontStyle: 'italic' } },
+  { id: 'intense-emphasis', kind: 'char', preview: { fontStyle: 'italic', color: ACCENT } },
   { id: 'strong', kind: 'char', preview: { fontWeight: 700 } },
+  { id: 'quote', kind: 'paragraph', preview: { fontStyle: 'italic', color: '#404040' } },
+  {
+    id: 'intense-quote',
+    kind: 'paragraph',
+    preview: { fontStyle: 'italic', color: ACCENT, borderTop: `1px solid ${ACCENT}`, borderBottom: `1px solid ${ACCENT}`, padding: '1px 8px' },
+  },
+  { id: 'subtle-reference', kind: 'char', preview: { fontVariant: 'small-caps', color: '#5a5a5a' } },
+  { id: 'intense-reference', kind: 'char', preview: { fontVariant: 'small-caps', fontWeight: 700, color: ACCENT, letterSpacing: 0.5 } },
+  { id: 'book-title', kind: 'char', preview: { fontWeight: 700, fontStyle: 'italic', letterSpacing: 0.5 } },
+  { id: 'list-paragraph', kind: 'paragraph', preview: {} },
 ];
 
 const HEADING_PT: Record<number, number> = { 1: 18, 2: 15, 3: 13 };
@@ -208,8 +223,20 @@ export function applyStyle(editor: Editor, id: string) {
       return c.setItalic().setColor('#595959').run();
     case 'emphasis':
       return c.setItalic().run();
+    case 'intense-emphasis':
+      return c.setItalic().setColor(ACCENT).run();
     case 'strong':
       return c.setBold().run();
+    // Kiểu ký tự dùng chữ hoa nhỏ / giãn ký tự (hiệu ứng phông, như hộp thoại Phông chữ).
+    case 'subtle-reference':
+      c.setColor('#5a5a5a').run();
+      return applyFxPatch(editor, { caps: 'small' }), true;
+    case 'intense-reference':
+      c.setBold().setColor(ACCENT).run();
+      return applyFxPatch(editor, { caps: 'small', sp: 0.25 }), true;
+    case 'book-title':
+      c.setBold().setItalic().run();
+      return applyFxPatch(editor, { sp: 0.25 }), true;
     default:
       return c.setParagraphStyle(id === 'normal' ? null : id).run();
   }
