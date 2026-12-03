@@ -1313,3 +1313,9 @@ body.wrap-measuring .ProseMirror img, body.wrap-measuring .img-ov, body.wrap-mea
 
 /* Đang xem trước hiệu ứng chữ: vùng chọn nhạt để thấy rõ kết quả */
 .live-preview .ProseMirror ::selection { background: rgba(0, 0, 0, 0.07); }
+
+/* Nhiều trang: bố cục thật vẫn là một cột dài phía sau — cắt bớt để không kéo dài vùng cuộn */
+.page-outer.multi { overflow: hidden; }
+
+/* Khung thước ngang: rộng bằng lưới trang khi nhiều trang, thước nằm sát trái (trùng trang đầu) */
+.ruler-span { display: flex; justify-content: flex-start; }

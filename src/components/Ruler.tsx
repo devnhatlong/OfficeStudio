@@ -15,6 +15,8 @@ export interface Indent {
 interface Props {
   widthCm: number;
   zoom: number;
+  /** Nhiều trang: bề rộng (px) của cả lưới trang; thước đặt ở mép trái của khung này (trên trang đầu). */
+  spanWidth?: number;
   left: number; // lề trang trái (cm)
   right: number; // lề trang phải (cm)
   /** Thụt lề của đoạn hiện tại. */
@@ -72,7 +74,7 @@ const House = ({ down }: { down?: boolean }) => (
   </svg>
 );
 
-export function Ruler({ widthCm, zoom, left, right, indent, tabs, defaultTab, onMargins, onIndent, onTabs, onOpenParagraph, onOpenTabs, tabType }: Props) {
+export function Ruler({ widthCm, zoom, left, right, indent, tabs, defaultTab, onMargins, onIndent, onTabs, onOpenParagraph, onOpenTabs, tabType, spanWidth }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const t = useT();
   const [preview, setPreview] = useState<Indent | null>(null);
@@ -85,11 +87,15 @@ export function Ruler({ widthCm, zoom, left, right, indent, tabs, defaultTab, on
   const contentW = widthCm - left - right;
 
   const ticks: { x: number; kind: 'n' | 'h' | 'q'; label?: number }[] = [];
+  // Thu nhỏ từ 30% trở xuống (như Word): chỉ đánh số 2, 4, 6…, bỏ vạch phần tư cho đỡ dày.
+  const dense = zoom <= 0.3;
   for (let q = -Math.floor(left * 4); q <= Math.floor((widthCm - left) * 4); q++) {
+    if (dense && q % 4 !== 0) continue;
     const cm = q / 4;
     const x = px(left + cm);
     if (x < 0 || x > px(widthCm)) continue;
-    if (q % 4 === 0) ticks.push({ x, kind: 'n', label: Math.abs(cm) });
+    if (dense) ticks.push(cm % 2 === 0 ? { x, kind: 'n', label: Math.abs(cm) } : { x, kind: 'h' });
+    else if (q % 4 === 0) ticks.push({ x, kind: 'n', label: Math.abs(cm) });
     else ticks.push({ x, kind: q % 2 === 0 ? 'h' : 'q' });
   }
 
@@ -228,6 +234,8 @@ export function Ruler({ widthCm, zoom, left, right, indent, tabs, defaultTab, on
 
   return (
     <div className="ruler-wrap">
+      {/* Nhiều trang: khung rộng bằng cả lưới trang, thước nằm sát trái = trùng trang đầu (như Word). */}
+      <div className="ruler-span" style={spanWidth ? { width: spanWidth } : undefined}>
       <div ref={ref} className="ruler" style={{ width: px(widthCm) }} onMouseDown={dragTab(null)} title={t('tabs.clickToSet')}>
         <div className="ruler-margin" style={{ left: 0, width: px(left) }} />
         <div className="ruler-margin" style={{ right: 0, width: px(right) }} />
@@ -269,6 +277,7 @@ export function Ruler({ widthCm, zoom, left, right, indent, tabs, defaultTab, on
           </span>
         ))}
         {tabPreview?.removing != null && <span className="r-tab removing" style={{ left: px(left + tabPreview.removing) }} />}
+      </div>
       </div>
       {guide &&
         createPortal(<div className="ruler-guide" style={{ left: Math.round(guide.x), top: guide.top }} />, document.body)}

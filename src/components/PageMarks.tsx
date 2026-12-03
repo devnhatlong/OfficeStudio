@@ -12,6 +12,9 @@ export function PageMarks({
   pages,
   W,
   H,
+  gridW,
+  gridH,
+  sheetPos,
   zoom,
   page,
   cropMarks,
@@ -22,6 +25,10 @@ export function PageMarks({
   pages: number;
   W: number;
   H: number;
+  /** Kích thước cả lưới trang và vị trí từng trang (chế độ nhiều trang). */
+  gridW: number;
+  gridH: number;
+  sheetPos: (i: number) => { left: number; top: number };
   zoom: number;
   page: PageSettings;
   cropMarks: boolean;
@@ -61,9 +68,9 @@ export function PageMarks({
   for (let i = 0; i < pages; i++) {
     const shift = mirrorShift(page, i);
     const [l, r] = shift ? [m.right, m.left] : [m.left, m.right];
-    const top = i * (H + PAGE_GAP);
-    const x1 = sx(shift + l * CM);
-    const x2 = sx(shift + W - r * CM);
+    const { left: px, top } = sheetPos(i);
+    const x1 = sx(px + shift + l * CM);
+    const x2 = sx(px + shift + W - r * CM);
     const y1 = sy(top + m.top * CM);
     const y2 = sy(top + H - m.bottom * CM);
     if (cropMarks) {
@@ -81,8 +88,8 @@ export function PageMarks({
     <svg
       className="page-marks"
       style={{ left: -off.x / dpr, top: -off.y / dpr }}
-      width={W * zoom + 2}
-      height={(pages * H + (pages - 1) * PAGE_GAP) * zoom + 2}
+      width={gridW * zoom + 2}
+      height={gridH * zoom + 2}
       aria-hidden
     >
       {crop.length > 0 && <path d={crop.join('')} fill="none" stroke="#a9ada9" strokeWidth={hair} />}

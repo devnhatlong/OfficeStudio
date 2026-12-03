@@ -6,6 +6,17 @@ import type { EditorView } from '@tiptap/pm/view';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 
+/**
+ * Lưới nhiều trang (như Word khi thu nhỏ): các trang xếp `cols` trang mỗi hàng.
+ * Bố cục thật vẫn là một cột; mỗi khối chỉ được dời phần hiển thị (transform) sang ô của trang mình.
+ */
+export interface PageGrid {
+  cols: number;
+  pageWidth: number; // px
+  gapX: number; // px giữa hai trang cạnh nhau
+  gapY: number; // px giữa hai hàng trang
+}
+
 export interface PageLayout {
   enabled: boolean;
   pageHeight: number; // px
@@ -13,46 +24,69 @@ export interface PageLayout {
   marginTop: number; // px
   marginBottom: number; // px
   onPages: (count: number) => void;
+  /** Lưới nhiều trang; null = một cột như thường. */
+  grid?: PageGrid | null;
+  /** Kết quả đo gần nhất: khối cấp cao nhất → trang. */
+  blocks?: { pos: number; end: number; page: number }[];
 }
 
 interface Spacer {
   pos: number;
   height: number;
 }
-interface PState {
+/** Dời phần hiển thị của một khối sang ô trang của nó trong lưới. */
+interface Move {
+  pos: number;
+  end: number;
+  dx: number;
+  dy: number;
+}
+interface PMeta {
   spacers: Spacer[];
+  moves: Move[];
+}
+interface PState extends PMeta {
   deco: DecorationSet;
 }
 
 export const paginationKey = new PluginKey<PState>('pagination');
 
-function buildDeco(doc: PMNode, spacers: Spacer[]) {
-  return DecorationSet.create(
-    doc,
-    spacers.map((s) =>
-      Decoration.widget(
-        s.pos,
-        () => {
-          const el = document.createElement('div');
-          el.className = 'page-spacer';
-          el.style.height = `${s.height}px`;
-          el.contentEditable = 'false';
-          return el;
-        },
-        { side: -1, key: `sp-${s.pos}-${Math.round(s.height)}`, ignoreSelection: true },
-      ),
+function buildDeco(doc: PMNode, { spacers, moves }: PMeta) {
+  const decos: Decoration[] = spacers.map((s) =>
+    Decoration.widget(
+      s.pos,
+      () => {
+        const el = document.createElement('div');
+        el.className = 'page-spacer';
+        el.style.height = `${s.height}px`;
+        el.contentEditable = 'false';
+        return el;
+      },
+      { side: -1, key: `sp-${s.pos}-${Math.round(s.height)}`, ignoreSelection: true },
     ),
+  );
+  for (const m of moves) {
+    if (m.end > doc.content.size) continue;
+    decos.push(Decoration.node(m.pos, m.end, { style: `transform:translate(${m.dx}px,${m.dy}px)`, class: 'pg-moved' }));
+  }
+  return DecorationSet.create(doc, decos);
+}
+
+function sameMeta(a: PMeta, b: PMeta) {
+  return (
+    a.spacers.length === b.spacers.length &&
+    a.spacers.every((s, i) => s.pos === b.spacers[i].pos && Math.abs(s.height - b.spacers[i].height) < 0.5) &&
+    a.moves.length === b.moves.length &&
+    a.moves.every((m, i) => m.pos === b.moves[i].pos && m.end === b.moves[i].end && Math.abs(m.dx - b.moves[i].dx) < 0.5 && Math.abs(m.dy - b.moves[i].dy) < 0.5)
   );
 }
 
-function sameSpacers(a: Spacer[], b: Spacer[]) {
-  return a.length === b.length && a.every((s, i) => s.pos === b[i].pos && Math.abs(s.height - b[i].height) < 0.5);
-}
-
 function measure(view: EditorView, L: PageLayout) {
-  const current = paginationKey.getState(view.state)?.spacers ?? [];
+  const st = paginationKey.getState(view.state);
+  const current: PMeta = { spacers: st?.spacers ?? [], moves: st?.moves ?? [] };
   if (!L.enabled) {
-    if (current.length) view.dispatch(view.state.tr.setMeta(paginationKey, []));
+    if (current.spacers.length || current.moves.length) view.dispatch(view.state.tr.setMeta(paginationKey, { spacers: [], moves: [] }));
+    L.blocks = [];
     L.onPages(1);
     return;
   }
@@ -123,7 +157,20 @@ function measure(view: EditorView, L: PageLayout) {
     y += h;
   }
 
-  if (!sameSpacers(current, spacers)) view.dispatch(view.state.tr.setMeta(paginationKey, spacers));
+  L.blocks = blocks.map((b, i) => ({ pos: b.pos, end: b.pos + b.node.nodeSize, page: pageOf[i] }));
+  // Lưới nhiều trang: trang p nằm ở hàng ⌊p / cols⌋, cột p mod cols.
+  const moves: Move[] = [];
+  const g = L.grid;
+  if (g && g.cols > 1) {
+    blocks.forEach((b, i) => {
+      const p = pageOf[i];
+      const dx = (p % g.cols) * (g.pageWidth + g.gapX);
+      const dy = Math.floor(p / g.cols) * (H + g.gapY) - p * (H + gap);
+      if (dx || dy) moves.push({ pos: b.pos, end: b.pos + b.node.nodeSize, dx, dy });
+    });
+  }
+  const next: PMeta = { spacers, moves };
+  if (!sameMeta(current, next)) view.dispatch(view.state.tr.setMeta(paginationKey, next));
   L.onPages(page + 1);
 }
 
@@ -131,24 +178,25 @@ export const Pagination = Extension.create<{ layout: PageLayout }>({
   name: 'pagination',
 
   addOptions() {
-    return {
-      layout: { enabled: true, pageHeight: 1123, gap: 18, marginTop: 96, marginBottom: 96, onPages: () => {} },
-    };
+    // Mặc định null: TipTap gộp sâu (sao chép) đối tượng khi cả mặc định lẫn giá trị truyền vào đều là object,
+    // làm mất tham chiếu tới `layout` mà App cập nhật về sau (chiều cao trang, lề, lưới nhiều trang).
+    return { layout: null as unknown as PageLayout };
   },
 
   addProseMirrorPlugins() {
-    const layout = this.options.layout;
+    const layout: PageLayout = this.options.layout ?? { enabled: true, pageHeight: 1123, gap: 18, marginTop: 96, marginBottom: 96, onPages: () => {} };
     return [
       new Plugin<PState>({
         key: paginationKey,
         state: {
-          init: () => ({ spacers: [], deco: DecorationSet.empty }),
+          init: () => ({ spacers: [], moves: [], deco: DecorationSet.empty }),
           apply(tr, value, _old, newState) {
-            const meta = tr.getMeta(paginationKey) as Spacer[] | undefined;
-            if (meta) return { spacers: meta, deco: buildDeco(newState.doc, meta) };
+            const meta = tr.getMeta(paginationKey) as PMeta | undefined;
+            if (meta) return { ...meta, deco: buildDeco(newState.doc, meta) };
             if (tr.docChanged) {
               return {
                 spacers: value.spacers.map((s) => ({ ...s, pos: tr.mapping.map(s.pos, -1) })),
+                moves: value.moves.map((m) => ({ ...m, pos: tr.mapping.map(m.pos, 1), end: tr.mapping.map(m.end, -1) })),
                 deco: value.deco.map(tr.mapping, tr.doc),
               };
             }

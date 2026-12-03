@@ -143,7 +143,8 @@ function measure(view: EditorView, cfg: TabConfig): { decos: Decoration[]; sig: 
 export const TabStops = Extension.create<{ config: TabConfig }>({
   name: 'tabStops',
   addOptions() {
-    return { config: { defaultTab: 1.27 } };
+    // Mặc định null để TipTap giữ đúng tham chiếu `config` của App (gộp sâu hai object sẽ tạo bản sao).
+    return { config: null as unknown as TabConfig };
   },
   addGlobalAttributes() {
     return [
@@ -160,7 +161,7 @@ export const TabStops = Extension.create<{ config: TabConfig }>({
     ];
   },
   addProseMirrorPlugins() {
-    const cfg = this.options.config;
+    const cfg: TabConfig = this.options.config ?? { defaultTab: 1.27 };
     return [
       new Plugin({
         key: tabsKey,

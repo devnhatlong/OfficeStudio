@@ -58,11 +58,15 @@ export function VRuler({ heightCm, zoom, top, bottom, page, pages, stackRef, scr
   const offset = topOf(shown);
 
   const ticks: { y: number; kind: 'n' | 'h' | 'q'; label?: number }[] = [];
+  // Từ 30% trở xuống: chỉ đánh số 2, 4, 6… (như Word).
+  const dense = zoom <= 0.3;
   for (let q = -Math.floor(top * 4); q <= Math.floor((heightCm - top) * 4); q++) {
+    if (dense && q % 4 !== 0) continue;
     const cm = q / 4;
     const y = px(top + cm);
     if (y < 0 || y > px(heightCm)) continue;
-    if (q % 4 === 0) ticks.push({ y, kind: 'n', label: Math.abs(cm) });
+    if (dense) ticks.push(cm % 2 === 0 ? { y, kind: 'n', label: Math.abs(cm) } : { y, kind: 'h' });
+    else if (q % 4 === 0) ticks.push({ y, kind: 'n', label: Math.abs(cm) });
     else ticks.push({ y, kind: q % 2 === 0 ? 'h' : 'q' });
   }
 

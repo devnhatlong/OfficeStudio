@@ -86,8 +86,20 @@ function download(data: Uint8Array | string, name: string) {
 }
 
 /** Một tờ giấy trắng phía sau vùng soạn thảo (dấu góc lề vẽ riêng ở PageMarks để không bị nhòe). */
-function Sheet({ index, top, W, H, page }: { index: number; top: number; W: number; H: number; page: PageSettings }) {
-  return <div className="sheet" style={{ top, height: H, width: W, left: mirrorShift(page, index) }} />;
+function Sheet({ index, top, left, W, H, page, onBlankClick }: { index: number; top: number; left: number; W: number; H: number; page: PageSettings; onBlankClick?: () => void }) {
+  return (
+    <div
+      className="sheet"
+      style={{ top, height: H, width: W, left: left + mirrorShift(page, index) }}
+      onMouseDown={
+        onBlankClick &&
+        ((e) => {
+          e.preventDefault();
+          onBlankClick();
+        })
+      }
+    />
+  );
 }
 
 export default function App() {
@@ -371,6 +383,33 @@ export default function App() {
   const H = size.h * CM;
   const printLayout = viewMode === 'print';
   const stackH = pages * H + (pages - 1) * PAGE_GAP;
+
+  // ---------- Nhiều trang (như Word): thu nhỏ dưới 100% mà đủ chỗ thì xếp các trang thành hàng ----------
+  const [wsW, setWsW] = useState(0);
+  const [wsH, setWsH] = useState(0);
+  useEffect(() => {
+    const el = workspaceRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      setWsW(el.clientWidth);
+      setWsH(el.clientHeight);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const GAP_PX = 14; // khoảng cách giữa các trang trên màn hình
+  const cols = printLayout && zoom < 1 && pages > 1 ? Math.max(1, Math.min(pages, Math.floor((wsW - 40 + GAP_PX) / (W * zoom + GAP_PX)))) : 1;
+  const multi = cols > 1;
+  const gapG = GAP_PX / zoom; // cùng khoảng cách đó, tính theo toạ độ trang (trước khi thu phóng)
+  const rows = Math.ceil(pages / cols);
+  const gridW = multi ? cols * W + (cols - 1) * gapG : W;
+  const gridH = multi ? rows * H + (rows - 1) * gapG : stackH;
+  /** Vị trí tờ giấy thứ i trong lưới (toạ độ trang). */
+  const sheetPos = (i: number) => (multi ? { left: (i % cols) * (W + gapG), top: Math.floor(i / cols) * (H + gapG) } : { left: 0, top: i * (H + PAGE_GAP) });
+  useEffect(() => {
+    layout.grid = multi ? { cols, pageWidth: W, gapX: gapG, gapY: gapG } : null;
+    if (editor) editor.view.dispatch(editor.state.tr.setMeta('layoutChanged', true));
+  }, [editor, layout, multi, cols, W, gapG]);
 
   const setZoom = (z: number) => setZoomState(Math.min(5, Math.max(0.1, z)));
   const fitWidth = () => {
@@ -758,8 +797,18 @@ export default function App() {
   };
 
   // Trang hiện tại theo vị trí con trỏ.
+  /** Nhiều trang: bấm vào chỗ trống của một trang → con trỏ về cuối nội dung của trang đó. */
+  const caretToPage = (i: number) => {
+    const bs = layout.blocks?.filter((b) => b.page === i);
+    if (!bs?.length) return;
+    editor.chain().focus().setTextSelection(Math.max(1, bs[bs.length - 1].end - 1)).run();
+  };
+
   let curPage = 1;
-  if (printLayout && stackRef.current) {
+  const head = editor.state.selection.head;
+  const hit = layout.blocks?.find((b) => head >= b.pos && head <= b.end);
+  if (printLayout && multi && hit) curPage = hit.page + 1;
+  else if (printLayout && stackRef.current) {
     try {
       const c = editor.view.coordsAtPos(editor.state.selection.head);
       const top = stackRef.current.getBoundingClientRect().top;
@@ -815,8 +864,9 @@ export default function App() {
             zoom={zoom}
             top={m.top}
             bottom={m.bottom}
-            page={curPage}
-            pages={pages}
+            // Nhiều trang: thước dọc luôn theo trang đầu (hàng đầu của lưới), như Word.
+            page={multi ? 1 : curPage}
+            pages={multi ? 1 : pages}
             stackRef={stackRef}
             scrollRef={workspaceRef}
             onMargins={(top, bottom) => setPage({ ...page, margins: { ...page.margins, top: r2(Math.max(0, top - gTop)), bottom } })}
@@ -832,6 +882,7 @@ export default function App() {
             <Ruler
               widthCm={size.w}
               zoom={zoom}
+              spanWidth={multi ? gridW * zoom : undefined}
               left={m.left}
               right={m.right}
               indent={indent}
@@ -846,14 +897,19 @@ export default function App() {
             />
           )}
           {printLayout ? (
-            <div ref={outerRef} className="page-outer" style={{ width: W * zoom, height: stackH * zoom }}>
+            <div
+              ref={outerRef}
+              className={`page-outer ${multi ? 'multi' : ''}`}
+              // Nhiều trang mà chỉ vừa một vùng nhỏ (vd. một hàng ở 30%): đặt giữa theo chiều dọc như Word.
+              style={{ width: gridW * zoom, height: gridH * zoom, marginTop: multi && gridH * zoom < wsH - 32 ? (wsH - gridH * zoom) / 2 : undefined }}
+            >
               <div
                 ref={stackRef}
                 className="page-stack"
                 style={
                   {
-                    width: W,
-                    height: stackH,
+                    width: gridW,
+                    height: gridH,
                     transform: `scale(${zoom})`,
                     // Nét mảnh 1 điểm ảnh màn hình bất kể mức zoom và tỉ lệ màn hình (dấu góc lề).
                     '--hair': `${1 / (zoom * (window.devicePixelRatio || 1))}px`,
@@ -861,13 +917,14 @@ export default function App() {
                 }
               >
                 {Array.from({ length: pages }, (_, i) => (
-                  <Sheet key={i} index={i} top={i * (H + PAGE_GAP)} W={W} H={H} page={page} />
+                  <Sheet key={i} index={i} {...sheetPos(i)} W={W} H={H} page={page} onBlankClick={multi ? () => caretToPage(i) : undefined} />
                 ))}
                 {/* Vùng soạn thảo phủ cả tờ giấy (lề là padding của nó) để bôi đen khi kéo chuột qua lề vẫn đúng dòng. */}
                 <div
                   className="page-content"
                   style={
                     {
+                      width: W,
                       '--pm-padding': `${m.top * CM + vOffset}px ${m.right * CM}px ${m.bottom * CM}px ${m.left * CM}px`,
                       '--pm-min-height': `${stackH}px`,
                       '--valign-offset': `${vOffset}px`,
@@ -885,6 +942,9 @@ export default function App() {
                 pages={pages}
                 W={W}
                 H={H}
+                gridW={gridW}
+                gridH={gridH}
+                sheetPos={sheetPos}
                 zoom={zoom}
                 page={page}
                 cropMarks={opts.cropMarks}
