@@ -1154,3 +1154,6 @@ body.wrap-measuring .ProseMirror img, body.wrap-measuring .img-ov, body.wrap-mea
 .ver-del { border: 0; background: transparent; color: #6b706c; width: 28px; height: 28px; border-radius: 4px; cursor: pointer; display: grid; place-items: center; }
 .ver-del:hover { color: #c42b1c; background: #f6e3e1; }
 .opt-indent { padding-left: 23px; margin-top: -4px; }
+
+.mm-nd30 { display: flex; align-items: center; gap: 6px; }
+.mm-nd30 svg { color: var(--accent); flex: none; }

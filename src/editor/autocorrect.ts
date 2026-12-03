@@ -38,6 +38,25 @@ function startsSentence(before: string) {
 export const AutoCorrect = Extension.create({
   name: 'autoCorrect',
   priority: 1100, // trước các input rule của TipTap
+  addKeyboardShortcuts() {
+    return {
+      // Như Word: Backspace ở đầu đoạn có thụt đầu dòng thì bỏ phần thụt trước; bấm thêm lần nữa mới nối với đoạn trên.
+      Backspace: () => {
+        const { view, state } = this.editor;
+        const { selection } = state;
+        const $from = selection.$from;
+        if (!selection.empty || $from.parentOffset !== 0 || !$from.parent.isTextblock) return false;
+        for (let d = $from.depth - 1; d > 0; d--) if ($from.node(d).type.name === 'listItem') return false; // danh sách: để lệnh danh sách xử lý
+        const pos = $from.before();
+        const dom = view.nodeDOM(pos);
+        const own = $from.parent.attrs.indentFirst as number | null | undefined;
+        const shown = dom instanceof HTMLElement ? parseFloat(getComputedStyle(dom).textIndent) || 0 : 0;
+        if (!(own != null ? own > 0 : shown > 0.5)) return false;
+        view.dispatch(state.tr.setNodeMarkup(pos, undefined, { ...$from.parent.attrs, indentFirst: 0 }));
+        return true;
+      },
+    };
+  },
   addProseMirrorPlugins() {
     return [
       new Plugin({

@@ -148,10 +148,11 @@ export const ParagraphFormat = Extension.create({
             parseHTML: (el) => round2(Math.max(0, cmLength(el.style.marginRight || '0'))),
             renderHTML: (a) => (a.indentRight ? { style: `margin-right:${a.indentRight}cm` } : {}),
           },
+          // null = theo mặc định của tài liệu (Normal); 0 = đặt trực tiếp "không thụt" (ghi đè mặc định).
           indentFirst: {
-            default: 0,
-            parseHTML: (el) => round2(cmLength(el.style.textIndent || '0')),
-            renderHTML: (a) => (a.indentFirst ? { style: `text-indent:${a.indentFirst}cm` } : {}),
+            default: null,
+            parseHTML: (el) => (el.style.textIndent ? round2(cmLength(el.style.textIndent)) : null),
+            renderHTML: (a) => (a.indentFirst != null ? { style: `text-indent:${a.indentFirst}cm` } : {}),
           },
           contextual: flag('contextual'),
           keepNext: flag('keep-next'),

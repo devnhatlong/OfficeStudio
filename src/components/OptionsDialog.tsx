@@ -1,6 +1,6 @@
 // Tệp ▸ Tùy chọn: bản rút gọn của "Word Options", chỉ giữ những gì người dùng Việt Nam hay phải chỉnh.
 import { useState, type ReactNode } from 'react';
-import { FolderOpen, Landmark, Plus, Settings2, Trash2 } from 'lucide-react';
+import { FolderOpen, Plus, Settings2, Trash2 } from 'lucide-react';
 import type { AppApi } from '../appTypes';
 import { Modal, Select, SpinField, type SelectOption } from './ui';
 import { LANGS, useI18n, type Lang, type TKey } from '../i18n';
@@ -34,19 +34,6 @@ interface NewDocDefaults {
   spaceAfter: number;
   justify: boolean;
 }
-
-/** Thể thức văn bản hành chính theo Nghị định 30/2020/NĐ-CP (Phụ lục I). */
-const ND30: NewDocDefaults = {
-  font: 'Times New Roman',
-  size: 14,
-  paper: 'A4',
-  margins: { top: 2, bottom: 2, left: 3, right: 1.5 },
-  lineHeight: '1.15',
-  indentFirst: 1.27,
-  spaceBefore: 6,
-  spaceAfter: 0,
-  justify: true,
-};
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -337,23 +324,7 @@ export function OptionsDialog({ app, close, initialTab = 'general' }: { app: App
               </div>
             </Section>
             <Section title={t('opt.newDocs')}>
-              <div className="opt-nd30">
-                <Landmark size={22} strokeWidth={1.5} />
-                <div>
-                  <b>{t('opt.nd30')}</b>
-                  <small>{t('opt.nd30Desc')}</small>
-                </div>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => {
-                    setNd(ND30);
-                    setNdTouched(true);
-                  }}
-                >
-                  {t('opt.nd30Apply')}
-                </button>
-              </div>
+              <p className="opt-hint">{t('opt.newDocsNote')}</p>
               <div className="opt-grid">
                 <span>{t('opt.font')}</span>
                 <span className="opt-inline">

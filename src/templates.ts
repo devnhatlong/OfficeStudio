@@ -1,10 +1,16 @@
 // Mẫu tài liệu có sẵn khi tạo mới.
 import type { Lang, TFn } from './i18n';
+import type { PageSettings } from './lib/page';
+import type { ParaDefaults } from './lib/paraDefaults';
+import { ND30_PARA, nd30Page } from './lib/nd30';
 
 export interface Template {
   id: string;
   name: string;
   html: string;
+  /** Thiết lập riêng của mẫu (chỉ cho tài liệu tạo từ mẫu này); bỏ trống = theo mặc định cho tài liệu mới. */
+  page?: PageSettings;
+  para?: ParaDefaults;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -12,18 +18,22 @@ const pad = (n: number) => String(n).padStart(2, '0');
 function official() {
   const d = new Date();
   const today = `ngày ${pad(d.getDate())} tháng ${pad(d.getMonth() + 1)} năm ${d.getFullYear()}`;
+  // Đoạn nội dung dùng thể thức NĐ30 của mẫu (thụt đầu dòng 1,27 cm, canh đều);
+  // các dòng tiêu đề/ký tên đặt "không thụt" để căn giữa/phải cho đúng.
+  const c = 'text-align:center;text-indent:0cm';
+  const r = 'text-align:right;text-indent:0cm';
   return `
-<p data-style="no-spacing" style="text-align:center"><strong>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</strong></p>
-<p style="text-align:center" data-border="bottom"><strong>Độc lập - Tự do - Hạnh phúc</strong></p>
-<p style="text-align:right"><em>Hà Nội, ${today}</em></p>
-<p style="text-align:center"><strong><span style="font-size:14pt">TÊN LOẠI VĂN BẢN</span></strong></p>
-<p style="text-align:center"><strong>Về việc ......................................</strong></p>
-<p style="text-align:center">Kính gửi: ......................................</p>
-<p style="text-align:justify">\tCăn cứ ...................................................................................................................</p>
-<p style="text-align:justify">\tNội dung văn bản ...................................................................................................</p>
-<p style="text-align:justify">\tTrân trọng./.</p>
-<p style="text-align:right"><strong>NGƯỜI KÝ</strong></p>
-<p style="text-align:right"><em>(Ký, ghi rõ họ tên)</em></p>`;
+<p data-style="no-spacing" style="${c}"><strong><span style="font-size:13pt">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</span></strong></p>
+<p style="${c}" data-border="bottom"><strong>Độc lập - Tự do - Hạnh phúc</strong></p>
+<p style="${r}"><em>Hà Nội, ${today}</em></p>
+<p style="${c}"><strong>TÊN LOẠI VĂN BẢN</strong></p>
+<p style="${c}"><strong>Về việc ......................................</strong></p>
+<p style="${c}">Kính gửi: ......................................</p>
+<p>Căn cứ ...................................................................................................................</p>
+<p>Nội dung văn bản ...................................................................................................</p>
+<p>Trân trọng./.</p>
+<p style="${r}"><strong>NGƯỜI KÝ</strong></p>
+<p style="${r}"><em>(Ký, ghi rõ họ tên)</em></p>`;
 }
 
 const LETTER: Record<Lang, string> = {
@@ -94,7 +104,7 @@ function report(lang: Lang) {
 export function getTemplates(lang: Lang, t: TFn): Template[] {
   return [
     { id: 'blank', name: t('tpl.blank'), html: '<p></p>' },
-    { id: 'official', name: t('tpl.official'), html: official() },
+    { id: 'official', name: t('tpl.official'), html: official(), page: nd30Page(), para: ND30_PARA },
     { id: 'letter', name: t('tpl.letter'), html: LETTER[lang] },
     { id: 'report', name: t('tpl.report'), html: report(lang) },
   ];

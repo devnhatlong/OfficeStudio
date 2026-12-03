@@ -50,7 +50,7 @@ export function Backstage({ app, view, setView, close, recent, docPath, docName,
   const templateGrid = (list: Template[], row = false) => (
     <div className={`tpl-grid ${row ? 'row' : ''}`}>
       {list.map((tp) => (
-        <button key={tp.id} type="button" className="tpl" onClick={run(() => app.newDoc(tp.html))}>
+        <button key={tp.id} type="button" className="tpl" onClick={run(() => app.newDoc(tp.html, tp))}>
           <div className="tpl-thumb">
             <div className="doc" dangerouslySetInnerHTML={{ __html: tp.html }} />
           </div>

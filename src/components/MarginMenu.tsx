@@ -1,5 +1,6 @@
 // Menu Lề kiểu Word (biểu tượng trang có đường lề màu xanh + bảng thông số) và biểu tượng "trang mỗi tờ".
 import type { ReactNode } from 'react';
+import { Landmark } from 'lucide-react';
 import { useT, type TKey } from '../i18n';
 import { MARGIN_PRESETS, sameMargins, type MarginSetting, type PageSettings } from '../lib/page';
 
@@ -59,12 +60,14 @@ export function MarginMenu({
   lastCustom,
   onPick,
   onCustom,
+  onNd30,
   close,
 }: {
   page: PageSettings;
   lastCustom: MarginSetting | null;
   onPick: (s: MarginSetting) => void;
   onCustom: () => void;
+  onNd30?: () => void;
   close: () => void;
 }) {
   const t = useT();
@@ -107,6 +110,21 @@ export function MarginMenu({
       >
         {t('margins.custom')}
       </button>
+      {onNd30 && (
+        // Chỉ đổi tài liệu đang mở sang thể thức NĐ30 (khổ, lề, phông, thụt đầu dòng) — không đổi mặc định.
+        <button
+          type="button"
+          className="mm-custom mm-nd30"
+          title={t('nd30.tip')}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            close();
+            onNd30();
+          }}
+        >
+          <Landmark size={15} /> {t('nd30.apply')}
+        </button>
+      )}
     </div>
   );
 }

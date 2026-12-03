@@ -21,6 +21,7 @@ import {
 } from '../editor/format';
 import { PAPERS, STD_PAPERS } from '../lib/page';
 import { MarginMenu } from './MarginMenu';
+import { ND30_PARA, nd30Page } from '../lib/nd30';
 import { PasteIcon, PasteMenu } from './PasteMenu';
 import { ColorPicker } from './ColorPicker';
 import { HighlightMenu } from './HighlightMenu';
@@ -655,6 +656,10 @@ function LayoutTab({ app }: { app: AppApi }) {
               lastCustom={app.lastMargins}
               onPick={(s) => setPage({ ...page, margins: s.m, mirror: !!s.mirror })}
               onCustom={() => app.openModal({ kind: 'page' })}
+              onNd30={() => {
+                setPage(nd30Page(page));
+                app.setParaDefaults(ND30_PARA, 'doc');
+              }}
               close={close}
             />
           )}

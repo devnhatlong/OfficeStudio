@@ -4,6 +4,7 @@ import type { Editor } from '@tiptap/react';
 import { Modal, Select, SpinField } from './ui';
 import { useT, type TFn } from '../i18n';
 import { pickDefaults, type ParaDefaults } from '../lib/paraDefaults';
+import { CM } from '../lib/page';
 
 type LineMode = 'single' | 'oneHalf' | 'double' | 'atLeast' | 'exact' | 'multiple';
 type Special = 'none' | 'first' | 'hanging';
@@ -58,7 +59,8 @@ function readForm(editor: Editor): { form: Form; heading: number | null; text: s
     else lineAt = lh;
   }
 
-  const first = (a.indentFirst as number) || 0;
+  // Chưa đặt trực tiếp: lấy thụt đầu dòng đang hiển thị (từ định dạng mặc định của tài liệu).
+  const first = a.indentFirst != null ? (a.indentFirst as number) : cs ? r2(parseFloat(cs.textIndent) / CM) || 0 : 0;
   return {
     heading: node.type.name === 'heading' ? (a.level as number) : null,
     text: node.textContent.trim(),

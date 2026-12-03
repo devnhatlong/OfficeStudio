@@ -91,7 +91,7 @@ export interface AppApi {
   openFind: (mode: 'find' | 'replace') => void;
   openModal: (m: ModalState) => void;
   openBackstage: (v?: BackstageView) => void;
-  newDoc: (html?: string) => Promise<void>;
+  newDoc: (html?: string, tpl?: { page?: PageSettings; para?: ParaDefaults }) => Promise<void>;
   openDoc: (path?: string) => Promise<void>;
   save: () => Promise<boolean>;
   saveAs: () => Promise<boolean>;

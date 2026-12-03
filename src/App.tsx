@@ -303,11 +303,12 @@ export default function App() {
     return true;
   };
 
-  const newDoc = async (html?: string) => {
+  const newDoc = async (html?: string, tpl?: { page?: PageSettings; para?: ParaDefaults }) => {
     if (!(await confirmDiscard())) return;
     untitled.current += 1;
-    // Tài liệu mới dùng thiết lập trang mặc định ("Đặt làm Mặc định" trong Thiết lập trang).
-    loadContent(html ?? '<p></p>', null, null, defaultPage ?? undefined);
+    // Tài liệu mới dùng thiết lập trang mặc định ("Đặt làm Mặc định" trong Thiết lập trang);
+    // mẫu có thể mang thiết lập riêng (vd. Văn bản hành chính theo NĐ30) — chỉ cho tài liệu này.
+    loadContent(html ?? '<p></p>', null, null, tpl?.page ?? defaultPage ?? undefined, tpl?.para);
   };
 
   const openDoc = async (path?: string) => {
@@ -762,7 +763,10 @@ export default function App() {
     }
   }
   const pa = editor.state.selection.$from.parent.attrs;
-  const indent = { left: pa.indentLeft || 0, right: pa.indentRight || 0, first: pa.indentFirst || 0 };
+  // Định dạng mặc định (kiểu Normal) chỉ áp cho đoạn thường ở cấp cao nhất (xem paraDefaultsCss).
+  const $sel = editor.state.selection.$from;
+  const inheritsDefaults = $sel.depth === 1 && $sel.parent.type.name === 'paragraph' && !pa.styleName;
+  const indent = { left: pa.indentLeft || 0, right: pa.indentRight || 0, first: pa.indentFirst ?? (inheritsDefaults ? docDefaults?.indentFirst : 0) ?? 0 };
   // Thước và vùng soạn thảo dùng lề thực tế (đã cộng gáy sách); kéo trên thước thì trừ gáy ra để lưu lề gốc.
   const m = lm;
   const g = page.gutter || 0;

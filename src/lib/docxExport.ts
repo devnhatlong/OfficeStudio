@@ -288,6 +288,8 @@ function paragraphProps(attrs: Record<string, any> = {}) {
   const indent: Record<string, number> = {};
   if (attrs.indentLeft) indent.left = twip(attrs.indentLeft);
   if (attrs.indentRight) indent.right = twip(attrs.indentRight);
+  // 0 đặt trực tiếp: ghi đè thụt đầu dòng mặc định của tài liệu.
+  if (attrs.indentFirst === 0) indent.firstLine = 0;
   if (attrs.indentFirst > 0) indent.firstLine = twip(attrs.indentFirst);
   if (attrs.indentFirst < 0) indent.hanging = twip(-attrs.indentFirst);
   if (Object.keys(indent).length) p.indent = indent;
