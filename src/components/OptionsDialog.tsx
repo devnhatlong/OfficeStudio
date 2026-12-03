@@ -157,6 +157,7 @@ export function OptionsDialog({ app, close, initialTab = 'general' }: { app: App
             <div className="opt-intro">{t('opt.displayIntro')}</div>
             <Section title={t('opt.pageDisplay')}>
               <Check checked={ruler} onChange={setRuler}>{t('opt.showRuler')}</Check>
+              <Check checked={o.cropMarks} onChange={(v) => set('cropMarks', v)}>{t('opt.cropMarks')}</Check>
               <Check checked={o.textBoundaries} onChange={(v) => set('textBoundaries', v)}>{t('opt.textBoundaries')}</Check>
             </Section>
             <Section title={t('opt.marks')}>

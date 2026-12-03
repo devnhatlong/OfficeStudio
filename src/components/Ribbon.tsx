@@ -4,7 +4,7 @@ import type { Editor } from '@tiptap/react';
 import {
   ArrowDownAZ, Baseline, Bold, BookOpen, CalendarDays, CaseSensitive, Check, ChevronDown, ClipboardPaste, Code,
   Columns3, Copy, FileText, Globe, Hash, Highlighter, Image, Info, Italic, Languages, Link, List, ListIndentDecrease,
-  ListIndentIncrease, ListOrdered, Minus, Monitor, MousePointer2, Omega, PaintBucket, Paintbrush, Pilcrow, Quote,
+  ListIndentIncrease, ListOrdered, Minus, Monitor, MousePointer2, Omega, PaintBucket, Paintbrush, Pilcrow, Quote, SquareDashed,
   RectangleHorizontal, RectangleVertical, RemoveFormatting, Replace, Rows3, Ruler, Scissors, ScissorsLineDashed, Search,
   SpellCheck, Square, StickyNote, Strikethrough, Subscript, Superscript, Table, TableCellsMerge, TableCellsSplit,
   TextAlignCenter, TextAlignEnd, TextAlignJustify, TextAlignStart, Trash, Underline, ZoomIn, ArrowUpDown,
@@ -22,6 +22,7 @@ import {
 import { PAPERS, STD_PAPERS } from '../lib/page';
 import { MarginMenu } from './MarginMenu';
 import { ND30_PARA, nd30Page } from '../lib/nd30';
+import { setOptions, useOptions } from '../lib/options';
 import { PasteIcon, PasteMenu } from './PasteMenu';
 import { ColorPicker } from './ColorPicker';
 import { HighlightMenu } from './HighlightMenu';
@@ -764,8 +765,16 @@ export function LanguageMenu({ big }: { big?: boolean }) {
 }
 
 // ======================= XEM =======================
+/** Biểu tượng dấu góc lề: hai góc chữ L như trên trang. */
+const CropMarkIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden shapeRendering="crispEdges">
+    <path d="M1 4.5H4.5V1M13 9.5H9.5V13" fill="none" stroke="currentColor" />
+  </svg>
+);
+
 function ViewTab({ app }: { app: AppApi }) {
   const t = useT();
+  const opts = useOptions();
   return (
     <>
       <Group label={t('g.views')}>
@@ -779,6 +788,15 @@ function ViewTab({ app }: { app: AppApi }) {
           </label>
           <label className="check">
             <input type="checkbox" checked={app.showMarks} onChange={(e) => app.setShowMarks(e.target.checked)} /> <Pilcrow size={14} /> {t('formatMarks')}
+          </label>
+        </Col>
+        <Col>
+          {/* Cùng tùy chọn với Tệp ▸ Tùy chọn ▸ Hiển thị. */}
+          <label className="check">
+            <input type="checkbox" checked={opts.cropMarks} onChange={(e) => setOptions({ cropMarks: e.target.checked })} /> <CropMarkIcon /> {t('cropMarks')}
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={opts.textBoundaries} onChange={(e) => setOptions({ textBoundaries: e.target.checked })} /> <SquareDashed size={14} /> {t('textBoundaries')}
           </label>
         </Col>
       </Group>

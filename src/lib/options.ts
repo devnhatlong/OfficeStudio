@@ -15,6 +15,8 @@ export interface AppOptions {
   showMarks: boolean;
   /** Đường viền vùng văn bản (khung lề) trên trang. */
   textBoundaries: boolean;
+  /** Dấu góc lề (crop marks) ở bốn góc vùng văn bản. */
+  cropMarks: boolean;
   // Soát lỗi & Tự sửa
   autoCapitalize: boolean;
   autoLists: boolean;
@@ -56,6 +58,7 @@ export const DEFAULT_OPTIONS: AppOptions = {
   livePreview: true,
   showMarks: false,
   textBoundaries: false,
+  cropMarks: true,
   autoCapitalize: true,
   autoLists: true,
   replaceText: true,

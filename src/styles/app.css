@@ -338,11 +338,7 @@ input, select { font: inherit; color: inherit; }
 .page-stack { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 .sheet { position: absolute; left: 0; right: 0; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.12); }
 /* Dấu góc lề: luôn mảnh đúng 1 điểm ảnh màn hình (--hair tính theo zoom và tỉ lệ màn hình, xem App.tsx). */
-.crop { position: absolute; width: 22px; height: 22px; border-color: #c6c9c5; border-style: solid; border-width: 0; pointer-events: none; }
-.crop.tl { transform: translate(-100%, -100%); border-right-width: var(--hair, 1px); border-bottom-width: var(--hair, 1px); }
-.crop.tr { transform: translate(100%, -100%); border-left-width: var(--hair, 1px); border-bottom-width: var(--hair, 1px); }
-.crop.bl { transform: translate(-100%, 100%); border-right-width: var(--hair, 1px); border-top-width: var(--hair, 1px); }
-.crop.br { transform: translate(100%, 100%); border-left-width: var(--hair, 1px); border-top-width: var(--hair, 1px); }
+.page-marks { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .page-content { position: relative; }
 .page-content .ProseMirror { padding: var(--pm-padding); min-height: var(--pm-min-height); box-sizing: border-box; }
 .web-page { max-width: 1100px; margin: 0 auto; padding: 24px 48px; }
@@ -361,6 +357,15 @@ input, select { font: inherit; color: inherit; }
 .ProseMirror .search-match { background: #ffeb8a; }
 .ProseMirror .search-match.current { background: #ff9d3f; }
 .show-marks .ProseMirror p::after, .show-marks .ProseMirror h1::after, .show-marks .ProseMirror h2::after, .show-marks .ProseMirror h3::after { content: '¶'; color: #6f9bd6; font-weight: 400; font-style: normal; margin-left: 1px; }
+/* Đoạn trống (chỉ có <br> giữ chỗ của trình soạn thảo): ¶ đặt TRƯỚC <br> để nằm ngay dòng đầu như Word;
+   khung rộng 0 nên con trỏ vẫn đứng trước dấu ¶. (Đầu đề có đánh số đã dùng ::before cho số → giữ cách cũ.) */
+.show-marks .ProseMirror p:has(> br.ProseMirror-trailingBreak:first-child)::after,
+.show-marks .ProseMirror:not([data-hnum]) :is(h1, h2, h3):has(> br.ProseMirror-trailingBreak:first-child)::after { content: none; }
+.show-marks .ProseMirror p:has(> br.ProseMirror-trailingBreak:first-child)::before,
+.show-marks .ProseMirror:not([data-hnum]) :is(h1, h2, h3):has(> br.ProseMirror-trailingBreak:first-child)::before {
+  content: '¶'; display: inline-block; width: 0; overflow: visible; white-space: nowrap; text-indent: 0;
+  color: #6f9bd6; font-weight: 400; font-style: normal; margin-left: 1px;
+}
 .ProseMirror table .selectedCell::after { content: ''; position: absolute; inset: 0; background: rgba(15, 110, 99, 0.14); pointer-events: none; }
 .ProseMirror .tableWrapper { overflow-x: auto; margin: 0 0 8pt; }
 .ProseMirror .tableWrapper table { margin: 0; }
@@ -1132,8 +1137,7 @@ body.wrap-measuring .ProseMirror img, body.wrap-measuring .img-ov, body.wrap-mea
 .btn-secondary svg { vertical-align: -2px; }
 .rec-item { display: flex; flex-direction: column; gap: 2px; border: 1px solid #d3d6d2; border-radius: 6px; padding: 10px 12px; }
 /* Đường viền vùng văn bản (Tùy chọn ▸ Hiển thị) */
-.text-bounds { position: absolute; border: var(--hair, 1px) dashed #b4b8b4; pointer-events: none; }
-@media print { .text-bounds { display: none; } }
+@media print { .page-marks { display: none; } }
 
 /* Tệp ▸ Thông tin ▸ Phiên bản trước */
 .ver { margin-top: 28px; max-width: 760px; }
@@ -1157,3 +1161,12 @@ body.wrap-measuring .ProseMirror img, body.wrap-measuring .img-ov, body.wrap-mea
 
 .mm-nd30 { display: flex; align-items: center; gap: 6px; }
 .mm-nd30 svg { color: var(--accent); flex: none; }
+
+/* Tệp ▸ Giới thiệu */
+.about-card { display: flex; align-items: center; gap: 18px; padding: 18px 20px; border: 1px solid #dcdfdb; border-radius: 8px; background: #fff; max-width: 620px; margin-bottom: 18px; }
+.about-main { display: flex; flex-direction: column; gap: 2px; }
+.about-main p { margin: 6px 0 0; }
+.about-name { font-size: 18px; }
+.about-ver { color: var(--accent); font-weight: 600; }
+.about-mail { color: var(--accent); }
+.about-copy { margin-top: 18px; }

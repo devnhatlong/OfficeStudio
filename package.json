@@ -1,8 +1,12 @@
 {
   "name": "officestudio",
   "productName": "OfficeStudio Writer",
-  "version": "0.1.0",
+  "version": "1.1.1",
   "description": "OfficeStudio Writer - trình soạn thảo văn bản chạy offline",
+  "author": {
+    "name": "Nguyễn Nhật Long",
+    "email": "dev.nhatlong@gmail.com"
+  },
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "concurrently -k -n vite,app \"vite\" \"wait-on tcp:127.0.0.1:5173 && electron . --dev\"",
@@ -14,6 +18,7 @@
   "build": {
     "appId": "com.officestudio.writer",
     "productName": "OfficeStudio Writer",
+    "copyright": "© 2026 Nguyễn Nhật Long",
     "directories": {
       "output": "release"
     },
@@ -47,7 +52,6 @@
       }
     ]
   },
-  "author": "OfficeStudio",
   "license": "UNLICENSED",
   "type": "module",
   "dependencies": {},

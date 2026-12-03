@@ -289,7 +289,7 @@ function AboutDialog({ close }: Props) {
         <AppLogo size={48} />
         <div>
           <b>{t('app.name')}</b>
-          <div className="muted">{t('dlg.version', { v: '0.1.0' })}</div>
+          <div className="muted">{t('dlg.version', { v: __APP_VERSION__ })}</div>
           <p>{t('dlg.aboutDesc')}</p>
         </div>
       </div>

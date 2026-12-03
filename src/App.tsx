@@ -19,6 +19,7 @@ import { Ribbon } from './components/Ribbon';
 import { ContextMenu } from './components/ContextMenu';
 import { migrateImages, newImageAttrs } from './editor/image';
 import { ImageOverlay } from './components/ImageTools';
+import { PageMarks } from './components/PageMarks';
 import { Ruler, TabSelector } from './components/Ruler';
 import { VRuler } from './components/VRuler';
 import { StatusBar } from './components/StatusBar';
@@ -83,21 +84,9 @@ function download(data: Uint8Array | string, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/** Một tờ giấy (nền trắng + dấu góc lề) phía sau vùng soạn thảo. */
-function Sheet({ index, top, W, H, page, bounds }: { index: number; top: number; W: number; H: number; page: PageSettings; bounds?: boolean }) {
-  const m = layoutMargins(page);
-  const shift = mirrorShift(page, index);
-  const [l, r] = shift ? [m.right, m.left] : [m.left, m.right];
-  return (
-    <div className="sheet" style={{ top, height: H, width: W, left: shift }}>
-      {/* Tùy chọn ▸ Hiển thị ▸ Hiện đường viền vùng văn bản */}
-      {bounds && <span className="text-bounds" style={{ left: l * CM, right: r * CM, top: m.top * CM, bottom: m.bottom * CM }} />}
-      <span className="crop tl" style={{ left: l * CM, top: m.top * CM }} />
-      <span className="crop tr" style={{ right: r * CM, top: m.top * CM }} />
-      <span className="crop bl" style={{ left: l * CM, bottom: m.bottom * CM }} />
-      <span className="crop br" style={{ right: r * CM, bottom: m.bottom * CM }} />
-    </div>
-  );
+/** Một tờ giấy trắng phía sau vùng soạn thảo (dấu góc lề vẽ riêng ở PageMarks để không bị nhòe). */
+function Sheet({ index, top, W, H, page }: { index: number; top: number; W: number; H: number; page: PageSettings }) {
+  return <div className="sheet" style={{ top, height: H, width: W, left: mirrorShift(page, index) }} />;
 }
 
 export default function App() {
@@ -143,6 +132,7 @@ export default function App() {
   const dirtyRef = useRef(false);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
+  const outerRef = useRef<HTMLDivElement>(null);
   const layout = useRef<PageLayout>({ enabled: true, pageHeight: 1123, gap: PAGE_GAP, marginTop: 76, marginBottom: 76, onPages: setPages }).current;
   const tabConfig = useRef<TabConfig>({ defaultTab: prefs.page.defaultTab ?? 1.27 }).current;
 
@@ -840,7 +830,7 @@ export default function App() {
             />
           )}
           {printLayout ? (
-            <div className="page-outer" style={{ width: W * zoom, height: stackH * zoom }}>
+            <div ref={outerRef} className="page-outer" style={{ width: W * zoom, height: stackH * zoom }}>
               <div
                 ref={stackRef}
                 className="page-stack"
@@ -855,7 +845,7 @@ export default function App() {
                 }
               >
                 {Array.from({ length: pages }, (_, i) => (
-                  <Sheet key={i} index={i} top={i * (H + PAGE_GAP)} W={W} H={H} page={page} bounds={opts.textBoundaries} />
+                  <Sheet key={i} index={i} top={i * (H + PAGE_GAP)} W={W} H={H} page={page} />
                 ))}
                 {/* Vùng soạn thảo phủ cả tờ giấy (lề là padding của nó) để bôi đen khi kéo chuột qua lề vẫn đúng dòng. */}
                 <div
@@ -872,6 +862,18 @@ export default function App() {
                 </div>
                 <ImageOverlay app={app} stackRef={stackRef} />
               </div>
+              {/* Tùy chọn ▸ Hiển thị: dấu góc lề / đường viền vùng văn bản (lớp không scale, nét sắc). */}
+              <PageMarks
+                outerRef={outerRef}
+                scrollRef={workspaceRef}
+                pages={pages}
+                W={W}
+                H={H}
+                zoom={zoom}
+                page={page}
+                cropMarks={opts.cropMarks}
+                bounds={opts.textBoundaries}
+              />
             </div>
           ) : (
             <div className="web-page" style={{ zoom }}>

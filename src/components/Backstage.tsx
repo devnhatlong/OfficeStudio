@@ -1,6 +1,6 @@
 // Màn hình "Tệp": Trang chủ, Mới, Mở, Thông tin, Lưu, In, Xuất PDF, Tùy chọn.
 import { useState, type ReactNode } from 'react';
-import { ArrowLeft, ChevronDown, CirclePlus, FileDown, FolderOpen, House, Info, Printer, Save, SquarePen, SquareX, Settings } from 'lucide-react';
+import { ArrowLeft, BadgeInfo, ChevronDown, CirclePlus, FileDown, FolderOpen, House, Info, Printer, Save, SquarePen, SquareX, Settings } from 'lucide-react';
 import type { AppApi, BackstageView } from '../appTypes';
 import { getTemplates, type Template } from '../templates';
 import { baseName } from '../lib/files';
@@ -10,6 +10,7 @@ import { fmtNum, useI18n } from '../i18n';
 import { PrintView } from './PrintView';
 import { FileList } from './FileList';
 import { VersionList } from './VersionList';
+import { AppLogo } from './TitleBar';
 
 interface Props {
   app: AppApi;
@@ -83,6 +84,10 @@ export function Backstage({ app, view, setView, close, recent, docPath, docName,
           ),
         )}
         <span className="flex" />
+        <button type="button" className={`bs-link ${view === 'about' ? 'active' : ''}`} onClick={() => setView('about')}>
+          <BadgeInfo size={18} />
+          {t('bs.about')}
+        </button>
         <button
           type="button"
           className="bs-link"
@@ -161,6 +166,40 @@ export function Backstage({ app, view, setView, close, recent, docPath, docName,
               </span>
             </div>
             {docPath && <VersionList app={app} path={docPath} close={close} />}
+          </>
+        )}
+        {view === 'about' && (
+          <>
+            <h1>{t('bs.about')}</h1>
+            <div className="about-card">
+              <AppLogo size={56} />
+              <div className="about-main">
+                <b className="about-name">{t('app.name')}</b>
+                <span className="about-ver">{t('dlg.version', { v: __APP_VERSION__ })}</span>
+                <p className="muted">{t('dlg.aboutDesc')}</p>
+              </div>
+            </div>
+            <div className="info-grid about-grid">
+              <span>{t('about.version')}</span>
+              <b>{__APP_VERSION__}</b>
+              <span>{t('about.author')}</span>
+              <span>{__APP_AUTHOR__.name}</span>
+              <span>{t('about.email')}</span>
+              <span>
+                <a
+                  className="about-mail"
+                  href={`mailto:${__APP_AUTHOR__.email}`}
+                  onClick={(e) => {
+                    if (!desktop?.openExternal) return;
+                    e.preventDefault();
+                    void desktop.openExternal(`mailto:${__APP_AUTHOR__.email}`);
+                  }}
+                >
+                  {__APP_AUTHOR__.email}
+                </a>
+              </span>
+            </div>
+            <p className="muted about-copy">© {new Date().getFullYear()} {__APP_AUTHOR__.name}</p>
           </>
         )}
         {view === 'export' && (

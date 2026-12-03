@@ -39,7 +39,7 @@ export interface RecoveryData {
 
 export type ViewMode = 'print' | 'web';
 export type RibbonMode = 'full' | 'tabs' | 'always';
-export type BackstageView = 'home' | 'new' | 'open' | 'info' | 'print' | 'export' | 'options';
+export type BackstageView = 'home' | 'new' | 'open' | 'info' | 'print' | 'export' | 'options' | 'about';
 
 export interface AppApi {
   editor: Editor;
