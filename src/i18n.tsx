@@ -1021,6 +1021,7 @@ const vi = {
   'tpl.report': 'Báo cáo',
 
   // Tùy chọn
+  'ruler.column': 'Di chuyển Cột Bảng',
   'opt.title': 'Tùy chọn Writer',
   'opt.general': 'Chung',
   'opt.display': 'Hiển thị',
@@ -2111,6 +2112,7 @@ const en: Record<TKey, string> = {
   'tpl.letter': 'Letter',
   'tpl.report': 'Report',
 
+  'ruler.column': 'Move Table Column',
   'opt.title': 'Writer Options',
   'opt.general': 'General',
   'opt.display': 'Display',

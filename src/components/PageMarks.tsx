@@ -56,7 +56,6 @@ export function PageMarks({
     };
   });
 
-  if (!cropMarks && !bounds) return null;
   // Lớp vẽ được dời ngược phần lẻ để góc của nó nằm đúng trên lưới điểm ảnh thiết bị;
   // khi đó toạ độ (n + 0.5) điểm ảnh thiết bị là tâm một điểm ảnh → nét 1 px sắc gọn.
   const sx = (v: number) => (Math.floor(v * zoom * dpr + off.x) + 0.5) / dpr;
@@ -65,6 +64,10 @@ export function PageMarks({
   const len = Math.round(MARK * zoom * dpr) / dpr; // độ dài tròn điểm ảnh → đầu nét không bị nhạt
   const crop: string[] = [];
   const rects: string[] = [];
+  // Viền mép tờ giấy (như Word): nét xám 1 điểm ảnh ngay bên ngoài mép trang, bám lưới điểm ảnh → luôn sắc.
+  const outlines: string[] = [];
+  const outLo = (v: number, o: number) => (Math.round(v * zoom * dpr + o) - 0.5) / dpr;
+  const outHi = (v: number, o: number) => (Math.round(v * zoom * dpr + o) + 0.5) / dpr;
   for (let i = 0; i < pages; i++) {
     const shift = mirrorShift(page, i);
     const [l, r] = shift ? [m.right, m.left] : [m.left, m.right];
@@ -82,6 +85,11 @@ export function PageMarks({
       );
     }
     if (bounds) rects.push(`M${x1} ${y1}H${x2}V${y2}H${x1}Z`);
+    const L = outLo(px + shift, off.x);
+    const R = outHi(px + shift + W, off.x);
+    const T = outLo(top, off.y);
+    const B = outHi(top + H, off.y);
+    outlines.push(`M${L} ${T}H${R}V${B}H${L}Z`);
   }
   const hair = 1 / dpr;
   return (
@@ -92,6 +100,7 @@ export function PageMarks({
       height={gridH * zoom + 2}
       aria-hidden
     >
+      <path d={outlines.join('')} fill="none" stroke="#c6c6c6" strokeWidth={hair} />
       {crop.length > 0 && <path d={crop.join('')} fill="none" stroke="#a9ada9" strokeWidth={hair} />}
       {rects.length > 0 && <path d={rects.join('')} fill="none" stroke="#b4b8b4" strokeWidth={hair} strokeDasharray={`${3 / dpr} ${3 / dpr}`} />}
     </svg>

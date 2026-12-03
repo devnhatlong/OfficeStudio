@@ -22,9 +22,10 @@ import { migrateImages, newImageAttrs } from './editor/image';
 import { ImageOverlay } from './components/ImageTools';
 import { PageMarks } from './components/PageMarks';
 import { Caret } from './components/Caret';
+import { TableLines } from './components/TableLines';
 import { HFEditor, HFLayer, type HFEditState } from './components/HeaderFooter';
 import { printCss, type HeaderFooterAttr } from './editor/headerFooter';
-import { tableFit } from './editor/tableFit';
+import { setTableColumnWidths, tableFit } from './editor/tableFit';
 import { Ruler, TabSelector } from './components/Ruler';
 import { VRuler } from './components/VRuler';
 import { StatusBar } from './components/StatusBar';
@@ -840,6 +841,39 @@ export default function App() {
   const $sel = editor.state.selection.$from;
   const inheritsDefaults = $sel.depth === 1 && $sel.parent.type.name === 'paragraph' && !pa.styleName;
   const indent = { left: pa.indentLeft || 0, right: pa.indentRight || 0, first: pa.indentFirst ?? (inheritsDefaults ? docDefaults?.indentFirst : 0) ?? 0 };
+  // Con trỏ trong bảng: mép các cột (cm, tính từ lề trái) để thước hiện dấu cột như Word; kéo dấu thì đổi cỡ hai cột kề nhau.
+  let rulerCols: { edges: number[]; pad: [number, number]; current: number | null; onMove: (i: number, cm: number) => void } | null = null;
+  if (printLayout && !multi && editor.isActive('table')) {
+    let td = -1;
+    for (let d = $sel.depth; d > 0; d--) if ($sel.node(d).type.name === 'table') { td = d; break; }
+    if (td > 0) {
+      const tablePos = $sel.before(td);
+      const node = editor.view.nodeDOM(tablePos) as HTMLElement | null;
+      const tableEl = node?.tagName === 'TABLE' ? (node as HTMLTableElement) : node?.querySelector('table');
+      const row = tableEl?.rows[0];
+      const pm = editor.view.dom as HTMLElement;
+      if (row && [...row.cells].every((c) => c.colSpan === 1)) {
+        const base = pm.getBoundingClientRect().left + (parseFloat(getComputedStyle(pm).paddingLeft) || 0) * zoom;
+        const rects = [...row.cells].map((c) => c.getBoundingClientRect());
+        const toCm = (x: number) => (x - base) / zoom / CM;
+        const edges = [toCm(rects[0].left), ...rects.map((r) => toCm(r.right))];
+        const cs = getComputedStyle(row.cells[0]);
+        rulerCols = {
+          edges,
+          // Khoảng đệm ô (vùng xám hai bên dấu cột) và cột đang đứng (mốc thụt lề tính theo ô này), như Word.
+          pad: [(parseFloat(cs.paddingLeft) || 0) / CM, (parseFloat(cs.paddingRight) || 0) / CM],
+          current: $sel.index(td + 1),
+          onMove: (i, cm) => {
+            const widths = rects.map((r) => r.width / zoom);
+            const delta = (cm - edges[i]) * CM;
+            widths[i - 1] += delta;
+            widths[i] -= delta;
+            setTableColumnWidths(editor.view, tablePos, widths);
+          },
+        };
+      }
+    }
+  }
   // Thước và vùng soạn thảo dùng lề thực tế (đã cộng gáy sách); kéo trên thước thì trừ gáy ra để lưu lề gốc.
   const m = lm;
   const g = page.gutter || 0;
@@ -901,6 +935,7 @@ export default function App() {
               widthCm={size.w}
               zoom={zoom}
               spanWidth={multi ? gridW * zoom : undefined}
+              columns={rulerCols}
               left={m.left}
               right={m.right}
               indent={indent}
@@ -985,6 +1020,8 @@ export default function App() {
                   />
                 )}
               </div>
+              {/* Đường kẻ bảng: lớp không scale, bám lưới điểm ảnh → luôn sắc và mảnh ở mọi mức thu phóng. */}
+              <TableLines editor={editor} outerRef={outerRef} zoom={zoom} />
               {/* Tùy chọn ▸ Hiển thị: dấu góc lề / đường viền vùng văn bản (lớp không scale, nét sắc). */}
               <PageMarks
                 outerRef={outerRef}

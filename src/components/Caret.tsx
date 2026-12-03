@@ -23,10 +23,17 @@ export function Caret({ editor, clipRef }: { editor: Editor | null; clipRef: Ref
         if (!v.hasFocus() || !sel.empty) return setPos(null);
         try {
           const c = v.coordsAtPos(sel.head);
-          const clip = clipRef.current?.getBoundingClientRect();
-          // Ngoài vùng tài liệu đang nhìn thấy (đã cuộn khuất dưới Ribbon / thước…): không vẽ.
-          if (clip && (c.bottom <= clip.top || c.top >= clip.bottom || c.left < clip.left || c.left > clip.right)) return setPos(null);
-          setPos({ x: c.left, y: c.top, h: c.bottom - c.top, n: ++n });
+          const ws = clipRef.current;
+          const clip = ws?.getBoundingClientRect();
+          // Vùng tài liệu nhìn thấy = vùng cuộn trừ thước ngang dính ở trên (chữ cuộn xuống dưới thước thì bị che,
+          // con trỏ cũng phải bị che y như vậy) và trừ thanh cuộn ngang ở dưới.
+          const ruler = ws?.querySelector(':scope > .ruler-wrap')?.getBoundingClientRect();
+          const top = Math.max(clip?.top ?? -Infinity, ruler ? ruler.bottom : -Infinity);
+          const bottom = clip && ws ? clip.top + ws.clientHeight : Infinity;
+          const y1 = Math.max(c.top, top);
+          const y2 = Math.min(c.bottom, bottom);
+          if (y2 - y1 < 1 || (clip && (c.left < clip.left || c.left > clip.left + (ws?.clientWidth ?? 0)))) return setPos(null);
+          setPos({ x: c.left, y: y1, h: y2 - y1, n: ++n });
           setOn(true);
         } catch {
           setPos(null);

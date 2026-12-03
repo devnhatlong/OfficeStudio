@@ -472,6 +472,25 @@ const WordFontKeys = Extension.create({
       'Mod-e': () => e.commands.setTextAlign('center'),
       'Mod-r': () => e.commands.setTextAlign('right'),
       'Mod-j': () => e.commands.setTextAlign('justify'),
+      // Như Word: Enter ở đầu ô đầu tiên của một bảng không có đoạn văn phía trên (đầu tài liệu, hoặc ngay sau bảng khác)
+      // thì chèn một đoạn trống phía trên bảng.
+      Enter: () => {
+        const { selection, doc } = e.state;
+        const $from = selection.$from;
+        if (!selection.empty || $from.parentOffset !== 0) return false;
+        let td = -1;
+        for (let d = $from.depth; d > 0; d--) {
+          if ($from.node(d).type.name === 'table') {
+            td = d;
+            break;
+          }
+        }
+        if (td < 0 || $from.index(td) !== 0 || $from.index(td + 1) !== 0 || $from.index(td + 2) !== 0) return false;
+        const tablePos = $from.before(td);
+        const prev = doc.resolve(tablePos).nodeBefore;
+        if (prev && prev.isTextblock) return false;
+        return e.chain().insertContentAt(tablePos, { type: 'paragraph' }).setTextSelection(tablePos + 1).run();
+      },
       // Ctrl+Shift+B = Đậm, Ctrl+Shift+L = Dấu đầu dòng (kiểu List Bullet) như Word.
       'Mod-Shift-b': () => e.commands.toggleBold(),
       'Mod-Shift-l': () => e.chain().focus().toggleBulletList().run(),
@@ -535,6 +554,9 @@ function nowText(kind: 'date' | 'time') {
 export function buildExtensions(layout: PageLayout, tabConfig: TabConfig) {  return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3] },
+      // Word không có "con trỏ khe" nằm ngang giữa các khối (vd. trước bảng ở đầu tài liệu):
+      // thay bằng Enter ở đầu ô đầu tiên để chèn đoạn phía trên bảng (WordFontKeys) và luôn có đoạn sau bảng cuối (trailingNode).
+      gapcursor: false,
       link: { openOnClick: false, autolink: true, defaultProtocol: 'https' },
     }),
     TextStyleKit.configure({ lineHeight: false, backgroundColor: false }),

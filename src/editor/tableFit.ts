@@ -44,6 +44,15 @@ function writeWidths(tr: Transaction, tablePos: number, table: PMNode, widths: n
   }
 }
 
+/** Đặt bề rộng (px) cho từng cột của bảng ở vị trí tablePos (kéo dấu cột trên thước). */
+export function setTableColumnWidths(view: { state: import('@tiptap/pm/state').EditorState; dispatch: (tr: Transaction) => void }, tablePos: number, widths: number[]) {
+  const table = view.state.doc.nodeAt(tablePos);
+  if (table?.type.name !== 'table') return;
+  const tr = view.state.tr;
+  writeWidths(tr, tablePos, table, widths);
+  if (tr.docChanged) view.dispatch(tr);
+}
+
 function fit(widths: number[], old: number[] | null, max: number): number[] {
   const next = widths.slice();
   // Đúng một cột vừa rộng ra (kéo đường viền cột): cột bên phải co lại đúng phần đó, như Word.
