@@ -78,14 +78,26 @@ const px = (v: string) => (/^\d+(\.\d+)?$/.test(v) ? v + 'px' : v);
 export const PICTURE_STYLES: { id: string; css: string }[] = [
   { id: 'none', css: '' },
   { id: 'frameWhite', css: 'border:7px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45)' },
+  { id: 'beveledMatte', css: 'border:12px outset #dedad2;box-shadow:0 0 0 1px #8f8b82,4px 5px 10px rgba(0,0,0,.35)' },
+  { id: 'metalFrame', css: 'border:8px ridge #b9bcbf;box-shadow:2px 3px 6px rgba(0,0,0,.35)' },
+  { id: 'shadow', css: 'box-shadow:5px 5px 9px rgba(0,0,0,.45)' },
+  { id: 'reflectedRounded', css: 'border-radius:12px;-webkit-box-reflect:below 2px linear-gradient(transparent 62%,rgba(255,255,255,.35))' },
+  { id: 'softEdge', css: '-webkit-mask-image:radial-gradient(ellipse at center,#000 55%,transparent 72%);mask-image:radial-gradient(ellipse at center,#000 55%,transparent 72%)' },
+  { id: 'doubleFrameBlack', css: 'border:7px double #111' },
+  { id: 'thickMatteBlack', css: 'border:9px solid #1e1e1e;box-shadow:3px 3px 6px rgba(0,0,0,.35)' },
   { id: 'frameBlack', css: 'border:6px solid #111' },
+  { id: 'beveledOval', css: 'border-radius:50%;border:5px solid #111;box-shadow:0 6px 8px -2px rgba(0,0,0,.45)' },
+  { id: 'compoundFrame', css: 'border:2px solid #111;outline:2px solid #111;outline-offset:3px' },
+  { id: 'moderateFrame', css: 'border:4px solid #222;box-shadow:2px 2px 4px rgba(0,0,0,.4)' },
+  { id: 'centerShadow', css: 'box-shadow:0 0 14px rgba(0,0,0,.55)' },
+  { id: 'roundedDiagonal', css: 'border-radius:22px 0 22px 0;border:4px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.4)' },
+  { id: 'snipDiagonal', css: 'clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px)' },
   { id: 'thinBorder', css: 'border:1px solid #7f7f7f' },
   { id: 'rounded', css: 'border-radius:14px' },
   { id: 'roundedShadow', css: 'border-radius:14px;box-shadow:3px 3px 8px rgba(0,0,0,.45)' },
-  { id: 'shadow', css: 'box-shadow:5px 5px 9px rgba(0,0,0,.45)' },
   { id: 'oval', css: 'border-radius:50%' },
-  { id: 'softEdge', css: '-webkit-mask-image:radial-gradient(ellipse at center,#000 55%,transparent 72%);mask-image:radial-gradient(ellipse at center,#000 55%,transparent 72%)' },
   { id: 'ovalFrame', css: 'border-radius:50%;border:6px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.45)' },
+  { id: 'reflected', css: '-webkit-box-reflect:below 2px linear-gradient(transparent 60%,rgba(255,255,255,.4))' },
 ];
 const styleCss = (id: string | null | undefined) => PICTURE_STYLES.find((s) => s.id === id)?.css ?? '';
 

@@ -1050,11 +1050,12 @@ body.img-dragging .ProseMirror { cursor: move; }
 .mini-tb.img-mini { gap: 2px; padding: 4px; }
 .mini-tb.img-mini .big-btn { min-width: 52px; }
 .popup.pstyle-popup { padding: 8px; }
-.pstyle-grid { display: grid; grid-template-columns: repeat(5, 74px); gap: 8px; }
-.pstyle { width: 74px; height: 62px; border: 1px solid transparent; background: #f6f7f5; border-radius: 3px; display: grid; place-items: center; cursor: pointer; padding: 6px; }
+.pstyle-grid { display: grid; grid-template-columns: repeat(5, 84px); gap: 6px; max-height: 236px; overflow-y: auto; padding: 4px; scrollbar-width: thin; }
+.pstyle { width: 84px; height: 72px; border: 1px solid transparent; background: #f6f7f5; border-radius: 3px; display: grid; place-items: center; cursor: pointer; padding: 6px; }
 .pstyle:hover { border-color: #8aa7cf; background: #eef4fb; }
 .pstyle.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.pstyle img { max-width: 52px; max-height: 40px; object-fit: cover; width: 52px; height: 40px; box-sizing: content-box; }
+.pstyle img { width: 54px; height: 38px; object-fit: cover; box-sizing: content-box; }
+.pstyle { background: #fff; overflow: hidden; }
 /* Đang tính ngắt dòng quanh ảnh: ảnh và khung chọn không chặn phép dò vị trí chữ. */
 body.wrap-measuring .ProseMirror img, body.wrap-measuring .img-ov, body.wrap-measuring .img-ov * { pointer-events: none !important; }
 /* Menu chuột phải: nút tách, tiêu đề nhóm, dòng phụ */
@@ -1080,7 +1081,7 @@ body.wrap-measuring .ProseMirror img, body.wrap-measuring .img-ov, body.wrap-mea
 .icp-cell.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-hover); }
 /* Cầu nối hover: dải trong suốt dính vào menu con, phủ khe hở + cột mũi tên của menu cha,
    để rê chuột chéo từ ▸ sang menu con không đi qua (và kích hoạt) các dòng khác. */
-.cm-sub::before { content: ''; position: absolute; top: 0; bottom: 0; right: 100%; width: 56px; background: transparent; }
+.cm-sub::before { content: ''; position: absolute; top: 0; bottom: 0; right: 100%; width: 6px; background: transparent; }
 .cm-sub.flip::before { right: auto; left: 100%; }
 /* Các bảng nổi của menu Tùy chọn Bố trí / Chuyển màu cũng dùng cầu nối tương tự */
 .lg-submenu::before, .cp-submenu::before { content: ''; position: absolute; top: 0; bottom: 0; right: 100%; width: 14px; background: transparent; }

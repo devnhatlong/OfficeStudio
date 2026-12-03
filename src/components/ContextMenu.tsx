@@ -8,8 +8,9 @@ import { desktop, type ContextParams } from '../lib/desktop';
 import { useT, type TKey } from '../i18n';
 import { BigBtn, Btn, Combo, MenuBtn, SplitBtn } from './ui';
 import { NodeSelection } from '@tiptap/pm/state';
-import { PICTURE_STYLES, arrangeImage, imageBytes, isPositioned, recentLinks, rememberLink, selectedImage, setAnchor, setDefaultWrap, setImageAttrs, setWrap, startCrop, type WrapMode } from '../editor/image';
+import { PICTURE_STYLES, arrangeImage, imageStyle, imageBytes, isPositioned, recentLinks, rememberLink, selectedImage, setAnchor, setDefaultWrap, setImageAttrs, setWrap, startCrop, type WrapMode } from '../editor/image';
 import { WrapIconSmall } from './ImageTools';
+import { scheduleWrapGaps } from '../editor/wrapGaps';
 import { bytesToDataUrl } from '../lib/files';
 import { ColorPicker } from './ColorPicker';
 import { HighlightMenu } from './HighlightMenu';
@@ -217,7 +218,23 @@ function MenuView({ app, ctx, close }: { app: AppApi; ctx: ContextParams; close:
   const clip = useClipboard();
   const [q, setQ] = useState('');
   const [active, setActive] = useState(-1);
-  const [openSub, setOpenSub] = useState<string | null>(null);
+  const [openSub, setOpenSubNow] = useState<string | null>(null);
+  // Hover intent (như Word): khi một menu con đang mở, rê sang dòng khác chỉ đổi sau một chút trễ —
+  // đi chéo vào menu con thì hủy, còn dừng ở dòng/mũi tên khác thì đổi sang menu con của dòng đó.
+  const subRef = useRef<string | null>(null);
+  const subTimer = useRef<number>(0);
+  const setOpenSub = (id: string | null) => {
+    window.clearTimeout(subTimer.current);
+    subRef.current = id;
+    setOpenSubNow(id);
+  };
+  const requestSub = (id: string | null) => {
+    if (id === subRef.current) return window.clearTimeout(subTimer.current);
+    if (subRef.current === null) return setOpenSub(id);
+    window.clearTimeout(subTimer.current);
+    subTimer.current = window.setTimeout(() => setOpenSub(id), 220);
+  };
+  useEffect(() => () => window.clearTimeout(subTimer.current), []);
   const searchRef = useRef<HTMLInputElement>(null);
   const run = (fn: () => void) => () => {
     close();
@@ -403,7 +420,7 @@ function MenuView({ app, ctx, close }: { app: AppApi; ctx: ContextParams; close:
           if (!it.disabled) setActive(actionable.findIndex((a) => a.id === it.id));
           // Dòng trong menu con không được đóng menu con đang mở.
           // Nút tách (như Word): rê vào phần chữ thì KHÔNG mở menu con — chỉ phần mũi tên mới mở.
-          if (!inSub) setOpenSub(it.sub && !it.split ? it.id : null);
+          if (!inSub) requestSub(it.sub && !it.split ? it.id : null);
         }}
       >
         <button
@@ -416,7 +433,7 @@ function MenuView({ app, ctx, close }: { app: AppApi; ctx: ContextParams; close:
           onMouseMove={(e) => {
             if (!it.split || inSub) return;
             const onArrow = !!(e.target as HTMLElement).closest('.cm-arrow-zone');
-            setOpenSub(onArrow ? it.id : null);
+            requestSub(onArrow ? it.id : null);
           }}
         >
           <span className="cm-ico">{it.icon ?? (it.checked ? <Check size={15} /> : null)}</span>
@@ -438,7 +455,7 @@ function MenuView({ app, ctx, close }: { app: AppApi; ctx: ContextParams; close:
           )}
         </button>
         {it.sub && openSub === it.id && (
-          <div className="cm-menu cm-sub" role="menu" ref={fitSub}>
+          <div className="cm-menu cm-sub" role="menu" ref={fitSub} onMouseEnter={() => requestSub(it.id)}>
             {it.sub.map((s, i) =>
               s.kind === 'item' ? row(s, true) : s.kind === 'sep' ? <div key={`ss${i}`} className="cm-sep" /> : s.kind === 'header' ? <div key={`sh${i}`} className="cm-header">{s.label}</div> : null,
             )}
@@ -497,35 +514,79 @@ function ImageMiniToolbar({ app, close }: { app: AppApi; close: () => void }) {
   return (
     <div className="mini-tb img-mini">
       <MenuBtn big icon={<PictureStyleGlyph />} label={t('img.style')} title={t('img.styleTip')} className="pstyle-popup">
-        {(cl) => (
-          <div className="pstyle-grid">
-            {PICTURE_STYLES.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={`pstyle ${(img.attrs.pstyle ?? 'none') === s.id ? 'on' : ''}`}
-                title={t(`img.ps.${s.id}` as TKey)}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  setImageAttrs(app.editor, { pstyle: s.id === 'none' ? null : s.id });
-                  cl();
-                  close();
-                }}
-              >
-                <img src={img.attrs.src} alt="" style={Object.fromEntries(s.css.split(';').filter(Boolean).map((d) => {
-                  const [k, ...v] = d.split(':');
-                  return [k.trim().replace(/^-webkit-/, 'Webkit-').replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase()), v.join(':').replace(/(\d+)px/g, (_, n: string) => `${Math.max(1, Math.round(+n / 2.5))}px`)];
-                }))} />
-              </button>
-            ))}
-          </div>
-        )}
+        {(cl) => <PictureStyleGallery app={app} close={() => { cl(); close(); }} />}
       </MenuBtn>
       <BigBtn icon={<Crop size={26} strokeWidth={1.4} />} label={t('img.crop')} title={t('img.cropTip')} onClick={() => { close(); startCrop(); }} />
     </div>
   );
 }
 
+/** Hình phong cảnh mẫu cho các ô Kiểu Ảnh (như Word). */
+const SAMPLE_PIC =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" viewBox="0 0 120 80"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5aa9e8"/><stop offset="1" stop-color="#cfe7fa"/></linearGradient></defs><rect width="120" height="80" fill="url(#s)"/><path d="M14 30c4-9 14-10 19-4 3-6 13-6 15 1 7-1 10 7 4 9H16c-5 0-6-4-2-6z" fill="#fff"/><path d="M0 62c18-14 34-12 48-4 16-12 34-16 72-2v24H0z" fill="#9ed29a"/><path d="M0 70c26-10 52-6 70 0 18-6 34-6 50-2v12H0z" fill="#58b05a"/></svg>',
+  );
+
+/** Bảng Kiểu Ảnh: rê chuột vào ô nào thì ảnh thật đổi theo ngay để xem trước; bấm mới áp dụng. */
+function PictureStyleGallery({ app, close }: { app: AppApi; close: () => void }) {
+  const t = useT();
+  const img = selectedImage(app.editor);
+  const orig = useRef<string | null>(null);
+  const el = img ? (app.editor.view.nodeDOM(img.pos) as HTMLElement | null) : null;
+  const restore = () => {
+    if (el && orig.current !== null) {
+      el.setAttribute('style', orig.current);
+      orig.current = null;
+      scheduleWrapGaps(app.editor.view);
+    }
+  };
+  const preview = (id: string) => {
+    if (!el || !img) return;
+    if (orig.current === null) orig.current = el.getAttribute('style') ?? '';
+    el.setAttribute('style', imageStyle({ ...img.attrs, pstyle: id === 'none' ? null : id }));
+    scheduleWrapGaps(app.editor.view);
+  };
+  // Đóng bảng mà chưa chọn: trả lại kiểu cũ.
+  useEffect(() => restore, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!img) return null;
+  const cur = img.attrs.pstyle ?? 'none';
+  return (
+    <div className="pstyle-grid" onMouseLeave={restore}>
+      {PICTURE_STYLES.map((s) => (
+        <button
+          key={s.id}
+          type="button"
+          className={`pstyle ${cur === s.id ? 'on' : ''}`}
+          title={t(`img.ps.${s.id}` as TKey)}
+          onMouseDown={(e) => e.preventDefault()}
+          onMouseEnter={() => preview(s.id)}
+          onClick={() => {
+            orig.current = null; // đã áp dụng: không trả lại
+            setImageAttrs(app.editor, { pstyle: s.id === 'none' ? null : s.id });
+            close();
+          }}
+        >
+          <img
+            src={SAMPLE_PIC}
+            alt=""
+            style={Object.fromEntries(
+              s.css
+                .split(';')
+                .filter(Boolean)
+                .map((d) => {
+                  const [k, ...v] = d.split(':');
+                  const key = k.trim().replace(/^-webkit-/, 'Webkit-').replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase());
+                  // Thu nhỏ độ dày khung / bóng cho vừa ô xem trước.
+                  return [key, v.join(':').replace(/(\d+)px/g, (_, n: string) => `${Math.max(1, Math.round(+n / 2.2))}px`)];
+                }),
+            )}
+          />
+        </button>
+      ))}
+    </div>
+  );
+}
 const PictureStyleGlyph = () => (
   <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden>
     <rect x="3" y="5" width="20" height="17" rx="1.5" fill="#fff" stroke="#3d3d3d" strokeWidth="1.3" />
@@ -784,21 +845,53 @@ export function ContextMenu({ app }: { app: AppApi }) {
   // Đặt vị trí: thanh công cụ ở trên điểm bấm, menu ở dưới; lật lại khi chạm mép cửa sổ.
   useLayoutEffect(() => {
     if (!ctx) return;
+    place();
+    // Nội dung menu (gợi ý chính tả, tùy chọn dán...) có thể tải sau: đo lại khi kích thước đổi.
+    const ro = new ResizeObserver(place);
+    if (tbRef.current) ro.observe(tbRef.current);
+    if (menuRef.current) ro.observe(menuRef.current);
+    return () => ro.disconnect();
+    function place() {
+    if (!ctx) return;
     const tb = tbRef.current?.getBoundingClientRect();
     const mn = menuRef.current?.getBoundingClientRect();
     if (!tb || !mn) return;
     const W = window.innerWidth;
     const H = window.innerHeight;
     const gap = 6;
-    let menuTop = ctx.y + 2;
-    let tbTop = ctx.y - tb.height - gap;
-    if (tbTop < 4) {
-      tbTop = ctx.y + 2;
-      menuTop = tbTop + tb.height + gap;
+    const m = 4;
+    const tH = tb.height;
+    const mH = mn.height;
+    const y = ctx.y;
+    const fits = (top: number, h: number) => top >= m && top + h <= H - m;
+    let tbTop: number;
+    let menuTop: number;
+    if (fits(y - tH - gap, tH) && fits(y + 2, mH)) {
+      // A: thanh công cụ trên, menu dưới (mặc định như Word).
+      tbTop = y - tH - gap;
+      menuTop = y + 2;
+    } else if (fits(y - mH - 2, mH) && fits(y + gap, tH)) {
+      // B: dưới không đủ chỗ → menu lật lên trên, thanh Kiểu/Cắt xuống dưới.
+      menuTop = y - mH - 2;
+      tbTop = y + gap;
+    } else if (fits(y + 2, tH + gap + mH)) {
+      // C: cả hai ở dưới.
+      tbTop = y + 2;
+      menuTop = tbTop + tH + gap;
+    } else if (fits(y - 2 - mH - gap - tH, tH + gap + mH)) {
+      // D: cả hai ở trên.
+      menuTop = y - 2 - mH;
+      tbTop = menuTop - gap - tH;
+    } else {
+      // Cửa sổ quá thấp: ép menu vào trong, thanh công cụ sát cạnh — không bao giờ chồng lên nhau.
+      menuTop = Math.max(m, Math.min(y + 2, H - m - mH));
+      tbTop = menuTop - gap - tH >= m ? menuTop - gap - tH : menuTop + mH + gap;
     }
-    if (menuTop + mn.height > H - 4) menuTop = Math.max(4, H - 4 - mn.height);
     const left = Math.max(4, Math.min(ctx.x + 2, W - 4 - Math.max(mn.width, tb.width)));
-    setPos({ tb: { left, top: tbTop }, menu: { left, top: menuTop } });
+    setPos((p) =>
+      p && p.tb.left === left && p.tb.top === tbTop && p.menu.top === menuTop ? p : { tb: { left, top: tbTop }, menu: { left, top: menuTop } },
+    );
+    }
   }, [ctx]);
 
   // Đóng khi bấm ra ngoài, cuộn, đổi cửa sổ, Esc.
