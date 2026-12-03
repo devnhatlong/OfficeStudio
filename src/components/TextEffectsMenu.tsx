@@ -20,7 +20,7 @@ interface Preset {
   fx: Pick<FontFx, 'ol' | 'sh' | 'gl' | 'rf'>;
 }
 const SOFT = 'rgba(0,0,0,0.35)';
-const PRESETS: Preset[] = [
+export const TEXT_PRESETS: Preset[] = [
   { name: 'Fill: Black, Text color 1; Shadow', color: '#000000', fx: { sh: { x: 1.5, y: 1.5, b: 1.5, c: SOFT } } },
   { name: 'Fill: Blue, Accent color 1; Shadow', color: '#4472c4', fx: { sh: { x: 1.5, y: 1.5, b: 1.5, c: SOFT } } },
   { name: 'Fill: Orange, Accent color 2; Outline: Orange, Accent color 2', color: '#f8cbad', fx: { ol: { c: '#ed7d31', w: 0.75 } } },
@@ -39,11 +39,22 @@ const PRESETS: Preset[] = [
 ];
 
 /** Kiểu CSS để xem trước một mẫu (chữ A lớn trong bảng). */
-function presetStyle(p: Preset): CSSProperties {
+export function presetStyle(p: Preset): CSSProperties {
   const s: CSSProperties = reactStyle(fxCss(p.fx));
   if (p.gradient) Object.assign(s, { backgroundImage: p.gradient, WebkitBackgroundClip: 'text', backgroundClip: 'text', WebkitTextFillColor: 'transparent' });
   else s.color = p.color;
   return s;
+}
+
+/** Áp một mẫu hiệu ứng lên vùng đang chọn (dùng cho WordArt). */
+export function applyTextPreset(editor: Editor, i: number) {
+  const p = TEXT_PRESETS[i];
+  if (!p) return;
+  const ch = editor.chain().focus();
+  if (p.gradient) ch.setMark('textStyle', { gradient: p.gradient });
+  else ch.setColor(p.color ?? '#000000').setMark('textStyle', { gradient: null });
+  ch.run();
+  applyFxPatch(editor, { ol: p.fx.ol, sh: p.fx.sh, gl: p.fx.gl, rf: p.fx.rf });
 }
 
 // ---------- Menu con ----------
@@ -190,7 +201,7 @@ export function TextEffectsMenu({ editor, close }: { editor: Editor; close: () =
   return (
     <div className="te-menu">
       <div className="te-gallery">
-        {PRESETS.map((p, i) => (
+        {TEXT_PRESETS.map((p, i) => (
           <button
             key={i}
             type="button"

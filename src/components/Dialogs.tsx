@@ -1,10 +1,12 @@
 // Các hộp thoại: liên kết, đếm từ, thu phóng, đoạn văn, thiết lập trang, phông chữ, bảng, giới thiệu.
 import { useRef, useState, type ReactNode } from 'react';
 import type { AppApi, ModalState } from '../appTypes';
-import { Combo, Modal, SpinField } from './ui';
+import { Combo, Modal, Select, SpinField } from './ui';
 import { FontDialog } from './FontDialog';
 import { IconPickerDialog } from './IconPicker';
 import { OptionsDialog } from './OptionsDialog';
+import { NUM_FORMATS, hfOf, setHF, type NumFmt } from '../editor/headerFooter';
+import { pageNumberSamples } from './HeaderFooterMenus';
 import { rememberLink } from '../editor/image';
 import { AltTextDialog, CaptionDialog, ImageLayoutDialog } from './ImageTools';
 import { PageSetupDialog } from './PageSetupDialog';
@@ -100,7 +102,96 @@ export function Dialogs(props: Props) {
       return <RecoverDialog {...props} />;
     case 'applyStyles':
       return <ApplyStylesDialog {...props} />;
+    case 'pageNumberFormat':
+      return <PageNumberFormatDialog {...props} />;
+    case 'signatureLine':
+      return <SignatureLineDialog {...props} />;
   }
+}
+
+/** Định dạng Số trang: kiểu số + bắt đầu từ. */
+function PageNumberFormatDialog({ app, close }: Props) {
+  const t = useT();
+  const hf = hfOf(app.editor.state.doc);
+  const [fmt, setFmt] = useState<NumFmt>(hf.numFormat ?? 'decimal');
+  const [start, setStart] = useState(hf.numStart ?? 1);
+  return (
+    <Modal
+      title={t('hf.formatTitle')}
+      onClose={close}
+      width={360}
+      footer={
+        <Buttons
+          onOk={() => {
+            setHF(app.editor, { numFormat: fmt, numStart: start });
+            close();
+          }}
+          close={close}
+        />
+      }
+    >
+      <div className="opt-grid">
+        <span>{t('hf.numFormat')}</span>
+        <Select<NumFmt> value={fmt} width={180} options={NUM_FORMATS.map((f) => ({ value: f, label: pageNumberSamples(f) }))} onChange={setFmt} />
+        <span>{t('hf.startAt')}</span>
+        <SpinField value={start} unit="" step={1} min={0} max={9999} width={80} onChange={(v) => setStart(Math.round(v))} />
+      </div>
+    </Modal>
+  );
+}
+
+/** Dòng chữ ký theo thể thức văn bản hành chính (NĐ 30/2020): TM./KT./TL. + chức vụ + họ tên, ở nửa phải trang. */
+function SignatureLineDialog({ app, close }: Props) {
+  const t = useT();
+  const [auth, setAuth] = useState<'' | 'TM.' | 'KT.' | 'TL.' | 'Q.'>('');
+  const [org, setOrg] = useState('');
+  const [title, setTitle] = useState('');
+  const [name, setName] = useState('');
+  const [note, setNote] = useState(true);
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const insert = () => {
+    const p = (inner: string) => `<p style="text-align:center;text-indent:0cm;margin-left:8cm;margin-top:0;margin-bottom:0">${inner}</p>`;
+    let html = '';
+    if (auth) html += p(`<strong>${esc(auth)} ${esc(org.toUpperCase() || (auth === 'TM.' ? t('sig.orgPh').toUpperCase() : ''))}</strong>`);
+    html += p(`<strong>${esc(title.toUpperCase() || t('sig.titlePh').toUpperCase())}</strong>`);
+    if (note) html += p(`<em>${esc(t('sig.note'))}</em>`);
+    html += p('') + p('') + p('');
+    html += p(`<strong>${esc(name || t('sig.namePh'))}</strong>`);
+    app.editor.chain().focus().insertContent(html).run();
+    close();
+  };
+  return (
+    <Modal title={t('sig.title')} onClose={close} width={460} footer={<Buttons onOk={insert} close={close} />}>
+      <div className="opt-grid">
+        <span>{t('sig.auth')}</span>
+        <Select<'' | 'TM.' | 'KT.' | 'TL.' | 'Q.'>
+          value={auth}
+          width={240}
+          onChange={setAuth}
+          options={[
+            { value: '', label: t('sig.authNone') },
+            { value: 'TM.', label: t('sig.authTM') },
+            { value: 'KT.', label: t('sig.authKT') },
+            { value: 'TL.', label: t('sig.authTL') },
+            { value: 'Q.', label: t('sig.authQ') },
+          ]}
+        />
+        {auth && (
+          <>
+            <span>{t('sig.org')}</span>
+            <input className="opt-input" style={{ width: 240 }} value={org} placeholder={t('sig.orgPh')} onChange={(e) => setOrg(e.target.value)} />
+          </>
+        )}
+        <span>{t('sig.position')}</span>
+        <input className="opt-input" style={{ width: 240 }} value={title} placeholder={t('sig.titlePh')} onChange={(e) => setTitle(e.target.value)} />
+        <span>{t('sig.name')}</span>
+        <input className="opt-input" style={{ width: 240 }} value={name} placeholder={t('sig.namePh')} onChange={(e) => setName(e.target.value)} />
+      </div>
+      <label className="pd-check">
+        <input type="checkbox" checked={note} onChange={(e) => setNote(e.target.checked)} /> {t('sig.showNote')}
+      </label>
+    </Modal>
+  );
 }
 
 /** Áp dụng Kiểu (Ctrl+Shift+S) như Word: gõ hoặc chọn tên kiểu rồi Áp dụng. */

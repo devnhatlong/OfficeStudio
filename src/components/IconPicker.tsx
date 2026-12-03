@@ -14,7 +14,7 @@ import {
 import type { AppApi } from '../appTypes';
 import { Modal } from './ui';
 import { useT } from '../i18n';
-import { selectedImage, setImageAttrs } from '../editor/image';
+import { newImageAttrs, selectedImage, setImageAttrs } from '../editor/image';
 
 type Icon = ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 const ICONS: [string, Icon][] = Object.entries({
@@ -49,7 +49,9 @@ export function IconPickerDialog({ app, close }: { app: AppApi; close: () => voi
     const ic = ICONS.find(([n]) => n === name)?.[1];
     if (!ic) return;
     const src = iconDataUrl(ic, color);
+    // Đang chọn ảnh (Thay đổi Ảnh ▸ Từ Biểu tượng) thì thay ảnh; còn lại (Chèn ▸ Biểu tượng) thì chèn mới.
     if (selectedImage(app.editor)) setImageAttrs(app.editor, { src, crop: null, height: null });
+    else app.editor.chain().focus().insertContent({ type: 'image', attrs: { ...newImageAttrs(src), width: '96px' } }).run();
     close();
   };
   return (

@@ -21,6 +21,10 @@ import { ContextMenu } from './components/ContextMenu';
 import { migrateImages, newImageAttrs } from './editor/image';
 import { ImageOverlay } from './components/ImageTools';
 import { PageMarks } from './components/PageMarks';
+import { Caret } from './components/Caret';
+import { HFEditor, HFLayer, type HFEditState } from './components/HeaderFooter';
+import { printCss, type HeaderFooterAttr } from './editor/headerFooter';
+import { tableFit } from './editor/tableFit';
 import { Ruler, TabSelector } from './components/Ruler';
 import { VRuler } from './components/VRuler';
 import { StatusBar } from './components/StatusBar';
@@ -140,6 +144,9 @@ export default function App() {
   const [painter, setPainter] = useState<PainterData | null>(null);
   const [recent, setRecent] = useState<string[]>(loadRecent);
   const [toast, setToast] = useState<string | null>(null);
+  // Đầu trang / chân trang đang sửa và trình soạn thảo riêng của nó.
+  const [hfEdit, setHfEdit] = useState<HFEditState | null>(null);
+  const [hfEditor, setHfEditor] = useState<Editor | null>(null);
 
   const untitled = useRef(1);
   const dirtyRef = useRef(false);
@@ -423,8 +430,10 @@ export default function App() {
     layout.pageHeight = H;
     layout.marginTop = lm.top * CM;
     layout.marginBottom = lm.bottom * CM;
+    // Bảng không được rộng hơn vùng soạn thảo (như Word): bộ TableFit dùng giá trị này.
+    tableFit.maxWidth = printLayout ? W - (lm.left + lm.right) * CM - 2 : 0; // trừ đường viền ngoài của bảng
     if (editor) editor.view.dispatch(editor.state.tr.setMeta('layoutChanged', true));
-  }, [editor, layout, printLayout, H, lm.top, lm.bottom]);
+  }, [editor, layout, printLayout, H, W, lm.top, lm.bottom, lm.left, lm.right]);
 
   // Khoảng tab mặc định của tài liệu (hộp thoại Tabs).
   useEffect(() => {
@@ -486,6 +495,7 @@ export default function App() {
     document.title = `${docName}${dirty ? ' •' : ''} - OfficeStudio Writer`;
   }, [docName, dirty]);
 
+  const hfAttr = (editor?.state.doc.attrs.headerFooter as HeaderFooterAttr | null) ?? null;
   // Khổ giấy & lề khi in / xuất PDF.
   useEffect(() => {
     let el = document.getElementById('page-print-style');
@@ -498,8 +508,10 @@ export default function App() {
     el.textContent =
       `@page { size: ${size.w}cm ${size.h}cm; margin: ${m.top}cm ${m.right}cm ${m.bottom}cm ${m.left}cm; }` +
       // Lề đối xứng: trang trái (chẵn) có lề Trong ở bên phải.
-      (page.mirror ? `@page :left { margin-left: ${m.right}cm; margin-right: ${m.left}cm; }` : '');
-  }, [page, size.w, size.h]);
+      (page.mirror ? `@page :left { margin-left: ${m.right}cm; margin-right: ${m.left}cm; }` : '') +
+      // Đầu trang / chân trang / số trang khi in.
+      printCss(hfAttr ?? {}, page.diffFirst, `${docDefaults?.fontSize ?? 13}pt '${docDefaults?.fontFamily ?? 'Times New Roman'}'`);
+  }, [page, size.w, size.h, hfAttr, docDefaults]);
 
   // "Thiết lập Tùy chỉnh Gần nhất": nhớ lề không trùng mẫu nào.
   useEffect(() => {
@@ -714,6 +726,12 @@ export default function App() {
     defaultPage,
     globalDefaults,
     setGlobalDefaults,
+    hfEdit,
+    setHfEdit: (v) => {
+      setHfEdit(v);
+      if (!v) editor.commands.focus();
+    },
+    hfEditor,
     restoreRecovery: (d) => {
       loadContent(d.content as JSONContent, null, d.name, d.page, d.paraDefaults);
       setDirty(true);
@@ -875,7 +893,7 @@ export default function App() {
         )}
         <div
           ref={workspaceRef}
-          className={`workspace ${showMarks ? 'show-marks' : ''} ${printLayout ? 'print-layout' : 'web-layout'}`}
+          className={`workspace ${showMarks ? 'show-marks' : ''} ${printLayout ? 'print-layout' : 'web-layout'} ${hfEdit ? 'hf-editing' : ''}`}
           style={{ '--page-break-label': JSON.stringify(t('pageBreak')) } as CSSProperties}
         >
           {printLayout && showRuler && (
@@ -906,6 +924,22 @@ export default function App() {
               <div
                 ref={stackRef}
                 className="page-stack"
+                // Như Word: nhấp đúp vào lề trên / dưới của một trang để sửa đầu trang / chân trang;
+                // đang sửa mà nhấp đúp vào thân bài thì quay lại thân bài.
+                onDoubleClick={(e) => {
+                  const r = stackRef.current?.getBoundingClientRect();
+                  if (!r) return;
+                  const x = (e.clientX - r.left) / zoom;
+                  const y = (e.clientY - r.top) / zoom;
+                  for (let i = 0; i < pages; i++) {
+                    const s = sheetPos(i);
+                    if (x < s.left || x > s.left + W || y < s.top || y > s.top + H) continue;
+                    if (y < s.top + lm.top * CM) setHfEdit({ kind: 'header', page: i });
+                    else if (y > s.top + H - lm.bottom * CM) setHfEdit({ kind: 'footer', page: i });
+                    else if (hfEdit) app.setHfEdit(null);
+                    return;
+                  }
+                }}
                 style={
                   {
                     width: gridW,
@@ -934,6 +968,22 @@ export default function App() {
                   <EditorContent editor={editor} />
                 </div>
                 <ImageOverlay app={app} stackRef={stackRef} />
+                {/* Đầu trang / chân trang của từng trang, và trình sửa khi đang sửa. */}
+                <HFLayer editor={editor} editing={hfEdit} pages={pages} W={W} H={H} page={page} sheetPos={sheetPos} />
+                {hfEdit && hfEdit.page < pages && (
+                  <HFEditor
+                    key={`${hfEdit.kind}-${hfEdit.page}`}
+                    app={app}
+                    editing={hfEdit}
+                    onEditor={setHfEditor}
+                    onClose={() => app.setHfEdit(null)}
+                    pages={pages}
+                    W={W}
+                    H={H}
+                    page={page}
+                    sheetPos={sheetPos}
+                  />
+                )}
               </div>
               {/* Tùy chọn ▸ Hiển thị: dấu góc lề / đường viền vùng văn bản (lớp không scale, nét sắc). */}
               <PageMarks
@@ -986,6 +1036,8 @@ export default function App() {
       )}
       {modal && <Dialogs modal={modal} close={() => setModal(null)} app={app} pages={pages} />}
       <ContextMenu app={app} />
+      {/* Con trỏ nhập chữ mảnh 1 điểm ảnh ở mọi mức thu phóng (thân bài, hoặc đầu/chân trang khi đang sửa). */}
+      <Caret editor={hfEdit ? hfEditor : editor} clipRef={workspaceRef} />
     </div>
     </I18nProvider>
   );

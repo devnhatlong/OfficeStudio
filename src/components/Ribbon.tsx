@@ -10,6 +10,7 @@ import {
   TextAlignCenter, TextAlignEnd, TextAlignJustify, TextAlignStart, Trash, Underline, ZoomIn, ArrowUpDown,
   BetweenHorizontalStart, BetweenHorizontalEnd, BetweenVerticalStart, BetweenVerticalEnd, AArrowUp, AArrowDown,
   Maximize2, Expand, RotateCw, RotateCcw, FlipVertical2, FlipHorizontal2, MoveVertical, MoveHorizontal,
+  PanelTop, PanelBottom, Shapes, PenLine,
 } from 'lucide-react';
 import type { AppApi, RibbonMode } from '../appTypes';
 import {
@@ -28,6 +29,12 @@ import { PasteIcon, PasteMenu } from './PasteMenu';
 import { ColorPicker } from './ColorPicker';
 import { HighlightMenu } from './HighlightMenu';
 import { TextEffectsIcon, TextEffectsMenu } from './TextEffectsMenu';
+import { HeaderFooterMenu, HeaderFooterTab, PageNumberMenu } from './HeaderFooterMenus';
+import { CoverPageMenu, WordArtGallery } from './InsertMenus';
+import {
+  BlankPageIcon, CoverPageIcon, DateTimeIcon, DropCapIcon, FooterIcon, HeaderIcon, IconsIcon, LinkIcon, PageBreakIcon, PageNumberIcon,
+  PicturesIcon, SignatureLineIcon, SymbolIcon, TableIcon, WordArtIcon,
+} from './insertIcons';
 import { BulletMenu, MultilevelMenu, NumberingMenu } from './ListMenus';
 import { useFonts } from '../editor/fontFx';
 import { WRAP_MODES, cmToPx, imageSize, pxToCm, selectedImage, setImageAttrs, setWrap } from '../editor/image';
@@ -41,7 +48,7 @@ import {
 import { desktop } from '../lib/desktop';
 import { LANGS, fmtNum, useI18n, useT, type Lang, type TKey } from '../i18n';
 
-type Tab = 'home' | 'insert' | 'layout' | 'review' | 'view' | 'table' | 'picture';
+type Tab = 'home' | 'insert' | 'layout' | 'review' | 'view' | 'table' | 'picture' | 'hf';
 
 // Biểu tượng lớn của nhóm khi Ribbon thu gọn (như Word: Phông chữ / Đoạn văn / Kiểu).
 const FontGroupIcon = () => (
@@ -148,7 +155,14 @@ export function Ribbon({ app }: { app: AppApi }) {
 
   const inTable = editor.isActive('table');
   const onImage = editor.isActive('image');
-  const active: Tab = (tab === 'table' && !inTable) || (tab === 'picture' && !onImage) ? 'home' : tab;
+  // Vào chế độ sửa đầu trang / chân trang: tự chuyển sang tab ngữ cảnh của nó (như Word); thoát thì về tab Chèn.
+  const editingHF = !!app.hfEdit;
+  useEffect(() => {
+    if (editingHF) setTab('hf');
+    else setTab((cur) => (cur === 'hf' ? 'insert' : cur));
+  }, [editingHF]);
+  const active: Tab =
+    (tab === 'table' && !inTable) || (tab === 'picture' && !onImage) || (tab === 'hf' && !editingHF) ? 'home' : tab;
 
   // ---------- Co giãn như Word: thiếu chỗ thì thu gọn nhóm từ phải sang trái ----------
   const panelRef = useRef<HTMLDivElement>(null);
@@ -209,6 +223,7 @@ export function Ribbon({ app }: { app: AppApi }) {
   ];
   if (inTable) tabs.push({ id: 'table', label: t('tab.table'), ctx: true });
   if (onImage) tabs.push({ id: 'picture', label: t('tab.picture'), ctx: true });
+  if (editingHF) tabs.push({ id: 'hf', label: t('tab.hf'), ctx: true });
 
   // Toàn màn hình: Ribbon ẩn hẳn cho tới khi bấm "•••".
   if (mode === 'full' && !peek) return null;
@@ -250,6 +265,7 @@ export function Ribbon({ app }: { app: AppApi }) {
             {active === 'view' && <ViewTab app={app} />}
             {active === 'table' && <TableTab app={app} />}
             {active === 'picture' && <PictureTab app={app} />}
+            {active === 'hf' && <HeaderFooterTab app={app} dateFormats={dateFormats(lang)} />}
           </RibbonFitProvider>
           <span className="flex" />
           <RibbonDisplayButton app={app} />
@@ -665,26 +681,64 @@ function InsertTab({ app }: { app: AppApi }) {
   const { editor } = app;
   const { t, lang } = useI18n();
   const c = () => editor.chain().focus();
+  const dropCap = editor.state.selection.$from.parent.attrs.dropCap as string | null | undefined;
   return (
     <>
       <Group label={t('g.pages')} icon={<FileText size={B} strokeWidth={1.4} />}>
-        <BigBtn icon={<StickyNote size={B} />} label={t('blankPage')} title={t('blankPage.tip')} onClick={() => c().setPageBreak().setPageBreak().run()} />
-        <BigBtn icon={<ScissorsLineDashed size={B} />} label={t('pageBreak')} title={t('pageBreak.tip')} onClick={() => c().setPageBreak().run()} />
+        <MenuBtn big icon={<CoverPageIcon />} label={t('cover')} title={t('cover.tip')}>
+          {(close) => <CoverPageMenu app={app} close={close} />}
+        </MenuBtn>
+        <BigBtn icon={<BlankPageIcon />} label={t('blankPage')} title={t('blankPage.tip')} onClick={() => c().setPageBreak().setPageBreak().run()} />
+        <BigBtn icon={<PageBreakIcon />} label={t('pageBreak')} title={t('pageBreak.tip')} onClick={() => c().setPageBreak().run()} />
       </Group>
       <Group label={t('g.tables')} icon={<Table size={B} strokeWidth={1.4} />}>
-        <Dropdown trigger={(toggle, open) => <BigBtn icon={<Table size={B} />} label={t('table')} caret active={open} onClick={toggle} />}>
+        <Dropdown trigger={(toggle, open) => <BigBtn icon={<TableIcon />} label={t('table')} caret active={open} onClick={toggle} />}>
           {(close) => <TablePicker editor={editor} close={close} onMore={() => { app.openModal({ kind: 'table' }); close(); }} />}
         </Dropdown>
       </Group>
       <Group label={t('g.illustrations')} icon={<Image size={B} strokeWidth={1.4} />}>
-        <BigBtn icon={<Image size={B} />} label={t('picture')} title={t('picture.tip')} onClick={app.insertImage} />
+        <BigBtn icon={<PicturesIcon />} label={t('picture')} title={t('picture.tip')} onClick={app.insertImage} />
+        <BigBtn icon={<IconsIcon />} label={t('icons')} title={t('icons.tip')} onClick={() => app.openModal({ kind: 'iconPicker' })} />
       </Group>
       <Group label={t('g.links')} icon={<Link size={B} strokeWidth={1.4} />}>
-        <BigBtn icon={<Link size={B} />} label={t('link')} title={t('link.tip')} onClick={() => app.openModal({ kind: 'link' })} />
+        <BigBtn icon={<LinkIcon />} label={t('link')} title={t('link.tip')} onClick={() => app.openModal({ kind: 'link' })} />
+      </Group>
+      <Group label={t('g.headerFooter')} icon={<PanelTop size={B} strokeWidth={1.4} />}>
+        <MenuBtn big icon={<HeaderIcon />} label={t('hf.header')} title={t('hf.header.tip')}>
+          {(close) => <HeaderFooterMenu app={app} kind="header" close={close} />}
+        </MenuBtn>
+        <MenuBtn big icon={<FooterIcon />} label={t('hf.footer')} title={t('hf.footer.tip')}>
+          {(close) => <HeaderFooterMenu app={app} kind="footer" close={close} />}
+        </MenuBtn>
+        <MenuBtn big icon={<PageNumberIcon />} label={t('hf.pageNumber')} title={t('hf.pageNumber.tip')}>
+          {(close) => <PageNumberMenu app={app} close={close} />}
+        </MenuBtn>
       </Group>
       <Group label={t('g.text')} icon={<StickyNote size={B} strokeWidth={1.4} />}>
+        <MenuBtn big className="te-popup" icon={<WordArtIcon />} label={t('wordArt')} title={t('wordArt.tip')}>
+          {(close) => <WordArtGallery editor={editor} close={close} />}
+        </MenuBtn>
+        <MenuBtn big icon={<DropCapIcon />} label={t('dropCap')} title={t('dropCap.tip')}>
+          {(close) => (
+            <>
+              {([null, 'drop', 'margin'] as const).map((v) => (
+                <MenuItem
+                  key={String(v)}
+                  icon={<DropCapIcon kind={v} size={20} />}
+                  label={t(v === 'drop' ? 'dropCap.drop' : v === 'margin' ? 'dropCap.margin' : 'dropCap.none')}
+                  checked={(dropCap ?? null) === v}
+                  onClick={() => {
+                    c().setParagraphFormat({ dropCap: v }).run();
+                    close();
+                  }}
+                />
+              ))}
+            </>
+          )}
+        </MenuBtn>
         <Col>
-          <MenuBtn icon={<CalendarDays size={I} />} label={t('dateTime')} title={t('dateTime.tip')}>
+          <Btn icon={<SignatureLineIcon />} label={t('signLine')} title={t('signLine.tip')} onClick={() => app.openModal({ kind: 'signatureLine' })} />
+          <MenuBtn icon={<DateTimeIcon />} label={t('dateTime')} title={t('dateTime.tip')}>
             {(close) => (
               <>
                 {dateFormats(lang).map((f) => (
@@ -693,15 +747,10 @@ function InsertTab({ app }: { app: AppApi }) {
               </>
             )}
           </MenuBtn>
-          <Btn icon={<Quote size={I} />} label={t('quoteBlock')} active={editor.isActive('blockquote')} onClick={() => c().toggleBlockquote().run()} />
-          <Btn icon={<Code size={I} />} label={t('codeBlock')} active={editor.isActive('codeBlock')} onClick={() => c().toggleCodeBlock().run()} />
-        </Col>
-        <Col>
-          <Btn icon={<Minus size={I} />} label={t('hr')} onClick={() => c().setHorizontalRule().run()} />
         </Col>
       </Group>
       <Group label={t('g.symbols')} icon={<Omega size={B} strokeWidth={1.4} />}>
-        <Dropdown className="symbol-popup" trigger={(toggle, open) => <BigBtn icon={<Omega size={B} />} label={t('symbol')} caret active={open} onClick={toggle} />}>
+        <Dropdown className="symbol-popup" trigger={(toggle, open) => <BigBtn icon={<SymbolIcon />} label={t('symbol')} caret active={open} onClick={toggle} />}>
           {(close) => (
             <div className="symbol-grid">
               {SYMBOLS.map((s) => (
@@ -804,7 +853,7 @@ function LayoutTab({ app }: { app: AppApi }) {
             </>
           )}
         </MenuBtn>
-        <BigBtn icon={<ScissorsLineDashed size={B} />} label={t('pageBreak')} onClick={() => editor.chain().focus().setPageBreak().run()} />
+        <BigBtn icon={<PageBreakIcon />} label={t('pageBreak')} onClick={() => editor.chain().focus().setPageBreak().run()} />
       </Group>
       <Group label={t('g.paragraph')} onLauncher={() => app.openModal({ kind: 'paragraph' })} icon={<ParagraphGroupIcon />}>
         <Col>

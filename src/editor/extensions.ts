@@ -19,6 +19,7 @@ import { formatNumber, parseLevels, type HeadingNumberingAttr } from './lists';
 import { applyFxPatch, cssText, fxCss, fxOf, parseFx, toggleFx } from './fontFx';
 import { Plugin } from '@tiptap/pm/state';
 import { AutoCorrect } from './autocorrect';
+import { TableFit } from './tableFit';
 
 /** Gắn kiểu đánh số đầu đề của tài liệu lên phần tử soạn thảo (doc.css dùng counter để vẽ số). */
 const HeadingNumberingView = Extension.create({
@@ -155,6 +156,12 @@ export const ParagraphFormat = Extension.create({
             renderHTML: (a) => (a.indentFirst != null ? { style: `text-indent:${a.indentFirst}cm` } : {}),
           },
           contextual: flag('contextual'),
+          // Chữ cái lớn đầu đoạn (Chèn ▸ Drop Cap): 'drop' = thả vào trong đoạn, 'margin' = nằm ngoài lề.
+          dropCap: {
+            default: null,
+            parseHTML: (el) => el.getAttribute('data-drop-cap'),
+            renderHTML: (a) => (a.dropCap ? { 'data-drop-cap': a.dropCap } : {}),
+          },
           keepNext: flag('keep-next'),
           keepLines: flag('keep-lines'),
           pageBreakBefore: flag('page-break-before'),
@@ -258,6 +265,8 @@ export const ParagraphFormat = Extension.create({
         types: ['doc'],
         attributes: {
           headingNumbering: { default: null, rendered: false },
+          // Đầu trang / Chân trang / Số trang (xem editor/headerFooter.ts).
+          headerFooter: { default: null, rendered: false },
         },
       },
     ];
@@ -538,9 +547,10 @@ export function buildExtensions(layout: PageLayout, tabConfig: TabConfig) {  ret
     TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
     Subscript,
     Superscript,
-    TableKit.configure({ table: { resizable: true, cellMinWidth: 40 }, tableCell: false, tableHeader: false }),
+    TableKit.configure({ table: { resizable: true, cellMinWidth: 24 }, tableCell: false, tableHeader: false }),
     DocTableCell,
     DocTableHeader,
+    TableFit,
     DocImage,
     CharacterCount,
     ParagraphFormat,

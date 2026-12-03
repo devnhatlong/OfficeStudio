@@ -4,7 +4,11 @@ import {
   BorderStyle,
   Document,
   ExternalHyperlink,
+  Footer,
+  Header,
   HeadingLevel,
+  NumberFormat,
+  PageNumber,
   ImageRun,
   LevelFormat,
   LevelSuffix,
@@ -38,6 +42,16 @@ import { familyLevels, headingLevels, inheritsFamily, type HeadingNumberingAttr 
 import { CM, layoutMargins, pageSizeCm, type PageSettings } from './page';
 import type { ParaDefaults } from './paraDefaults';
 import { getOptions } from './options';
+import type { HFKey, HeaderFooterAttr, NumFmt } from '../editor/headerFooter';
+
+const NUM_FORMAT_DOCX: Record<NumFmt, (typeof NumberFormat)[keyof typeof NumberFormat]> = {
+  decimal: NumberFormat.DECIMAL,
+  dash: NumberFormat.NUMBER_IN_DASH,
+  lowerRoman: NumberFormat.LOWER_ROMAN,
+  upperRoman: NumberFormat.UPPER_ROMAN,
+  lowerLetter: NumberFormat.LOWER_LETTER,
+  upperLetter: NumberFormat.UPPER_LETTER,
+};
 
 const TWIP_PER_CM = 566.929;
 const twip = (cm: number) => Math.round(cm * TWIP_PER_CM);
@@ -134,6 +148,11 @@ function inlines(nodes: JSONContent[] | undefined, ctx: Ctx, base: Record<string
     if (n.type === 'image') {
       const run = imageRun(n, ctx);
       if (run) out.push(run);
+      continue;
+    }
+    // Trường số trang / tổng số trang trong đầu trang, chân trang → trường PAGE / NUMPAGES của Word.
+    if (n.type === 'pageField') {
+      out.push(new TextRun({ ...base, children: [n.attrs?.kind === 'pages' ? PageNumber.TOTAL_PAGES : PageNumber.CURRENT] }));
       continue;
     }
     if (n.type !== 'text' || !n.text) continue;
@@ -629,6 +648,21 @@ export async function exportDocx(doc: JSONContent, page: PageSettings, title: st
   };
   const children = blocks(doc.content, ctx);
 
+  // Đầu trang / chân trang (Chèn ▸ Đầu trang & Chân trang): phần chung + phần trang đầu (khi "Trang đầu khác").
+  const hf = (doc.attrs?.headerFooter as HeaderFooterAttr | null) ?? {};
+  const hfSection = (kind: 'header' | 'footer') => {
+    const make = (key: HFKey) => {
+      const json = hf[key]?.json;
+      if (!json?.content?.length) return undefined;
+      const kids = blocks(json.content, ctx);
+      return kind === 'header' ? new Header({ children: kids }) : new Footer({ children: kids });
+    };
+    const def = make(kind);
+    const first = page.diffFirst ? make(kind === 'header' ? 'firstHeader' : 'firstFooter') ?? (kind === 'header' ? new Header({ children: [] }) : new Footer({ children: [] })) : undefined;
+    if (!def && !first) return undefined;
+    return { default: def, first };
+  };
+
   const d = new Document({
     title,
     // Tác giả = Tên người dùng trong Tùy chọn ▸ Chung.
@@ -699,12 +733,18 @@ export async function exportDocx(doc: JSONContent, page: PageSettings, title: st
               footer: twip(page.footerDist ?? 1.27),
               gutter: twip(page.gutter ?? 0),
             },
+            // Định dạng số trang / bắt đầu từ (Chèn ▸ Số trang ▸ Định dạng Số trang).
+            ...(hf.numFormat || (hf.numStart != null && hf.numStart !== 1)
+              ? { pageNumbers: { start: hf.numStart ?? 1, formatType: NUM_FORMAT_DOCX[hf.numFormat ?? 'decimal'] } }
+              : {}),
           },
           titlePage: !!page.diffFirst,
           ...(page.vAlign && page.vAlign !== 'top'
             ? { verticalAlign: { center: VerticalAlignSection.CENTER, bottom: VerticalAlignSection.BOTTOM, justify: VerticalAlignSection.BOTH }[page.vAlign] }
             : {}),
         },
+        headers: hfSection('header'),
+        footers: hfSection('footer'),
         children: children.length ? children : [new Paragraph({ children: [] })],
       },
     ],

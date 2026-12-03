@@ -266,8 +266,10 @@ input, select { font: inherit; color: inherit; }
 
 .table-picker { padding: 2px 4px; }
 .tp-grid { display: grid; gap: 2px; padding: 4px 6px 6px; }
-.tp-cell { width: 18px; height: 18px; border: 1px solid #c9ccc8; background: #fff; cursor: pointer; }
+/* Viền ô đen như Word (viền xám nhạt trông như đang bị vô hiệu hóa) */
+.tp-cell { width: 18px; height: 18px; border: 1px solid #3b3b3b; background: #fff; cursor: pointer; }
 .tp-cell.on { border-color: var(--accent); background: var(--accent-soft); }
+.table-picker .menu-title { color: #1f1f1f; font-weight: 700; }
 .symbol-grid { display: grid; grid-template-columns: repeat(10, 30px); gap: 2px; padding: 4px; }
 .symbol-grid button { height: 30px; border: 1px solid #eceeea; background: #fff; border-radius: 3px; font-size: 16px; cursor: pointer; font-family: 'Segoe UI Symbol', 'Segoe UI', sans-serif; }
 .symbol-grid button:hover { border-color: var(--accent); background: var(--accent-hover); }
@@ -367,7 +369,8 @@ input, select { font: inherit; color: inherit; }
   color: #6f9bd6; font-weight: 400; font-style: normal; margin-left: 1px;
 }
 .ProseMirror table .selectedCell::after { content: ''; position: absolute; inset: 0; background: rgba(15, 110, 99, 0.14); pointer-events: none; }
-.ProseMirror .tableWrapper { overflow-x: auto; margin: 0 0 8pt; }
+/* Như Word: bảng không có thanh cuộn (phần bị cuộn khuất sẽ không in được) — TableFit giữ bảng vừa khổ trang. */
+.ProseMirror .tableWrapper { overflow: visible; margin: 0 0 8pt; }
 .ProseMirror .tableWrapper table { margin: 0; }
 .ProseMirror .column-resize-handle { position: absolute; right: -2px; top: 0; bottom: 0; width: 4px; background: var(--accent); pointer-events: none; }
 .ProseMirror.resize-cursor { cursor: col-resize; }
@@ -1319,3 +1322,42 @@ body.wrap-measuring .ProseMirror img, body.wrap-measuring .img-ov, body.wrap-mea
 
 /* Khung thước ngang: rộng bằng lưới trang khi nhiều trang, thước nằm sát trái (trùng trang đầu) */
 .ruler-span { display: flex; justify-content: flex-start; }
+
+/* ---------- Đầu trang / Chân trang ---------- */
+.hf-area { position: absolute; pointer-events: none; opacity: 0.55; margin: 0; padding: 0; overflow: hidden; max-height: 4cm; }
+.hf-area p, .hf-edit p { margin: 0; }
+.hf-area.active { opacity: 1; }
+.page-field { white-space: nowrap; }
+.hf-edit .page-field { background: #e9ecef; border-radius: 2px; padding: 0 1px; }
+.hf-edit { position: absolute; z-index: 6; min-height: 1.4em; }
+.hf-edit .ProseMirror { outline: none; min-height: 1.4em; }
+.hf-line { position: absolute; height: 0; border-top: 1px dashed #2b7cd3; z-index: 5; pointer-events: none; }
+.hf-tag { position: absolute; left: 0; top: 0; transform: translateY(0); background: #e7eef8; color: #1d4f91; font: 11px 'Segoe UI', sans-serif; padding: 1px 8px; border: 1px solid #9dbbe0; border-top: 0; border-radius: 0 0 4px 4px; }
+.hf-line.footer .hf-tag { top: auto; bottom: 0; border-top: 1px solid #9dbbe0; border-bottom: 0; border-radius: 4px 4px 0 0; }
+/* Đang sửa đầu/chân trang: thân bài mờ đi và không nhận chuột (nhấp đúp vào để quay lại) */
+.hf-editing .page-content { opacity: 0.45; }
+.hf-editing .page-content .ProseMirror { caret-color: transparent; }
+.hf-pos-lbl { font-size: 12px; color: #444; min-width: 150px; }
+.hf-menu { width: 330px; padding: 2px 0 4px; }
+.hf-tile { display: flex; flex-direction: column; gap: 4px; width: 100%; border: 1px solid transparent; background: transparent; text-align: left; padding: 6px 10px; cursor: pointer; border-radius: 3px; }
+.hf-tile:hover { background: var(--accent-hover); border-color: #b9d8d1; }
+.hf-tile b { font-size: 12px; }
+.hf-preview { display: flex; justify-content: space-between; gap: 6px; border: 1px solid #d8dbd7; background: #fff; padding: 6px 8px; font: 10px 'Times New Roman', serif; color: #555; }
+.hf-preview.header { border-bottom: 1px dashed #2b7cd3; }
+.hf-preview.footer { border-top: 1px dashed #2b7cd3; }
+.hf-preview i { color: #7a7f7b; }
+/* Trang bìa */
+.cover-menu { display: grid; grid-template-columns: repeat(3, 120px); gap: 8px; padding: 8px; }
+.cover-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; border: 1px solid transparent; background: transparent; border-radius: 4px; padding: 6px 4px; cursor: pointer; font-size: 12px; }
+.cover-tile:hover { background: var(--accent-hover); border-color: #b9d8d1; }
+.cover-thumb { width: 100px; height: 130px; border: 1px solid #d3d6d2; background: #fff; overflow: hidden; position: relative; }
+.cover-thumb .doc { position: absolute; left: 0; top: 0; width: 500%; transform: scale(0.2); transform-origin: 0 0; padding: 60px 70px; pointer-events: none; font-size: 13pt; }
+.te-gallery.wordart { width: 300px; }
+
+/* Mọi tab Ribbon cao bằng nhau (lấy tab Trang đầu làm chuẩn) — đổi tab không làm tài liệu nhảy lên xuống */
+.ribbon-panel { box-sizing: border-box; height: 108px; min-height: 108px; }
+
+/* Con trỏ nhập chữ tự vẽ (components/Caret.tsx): ẩn con trỏ gốc vốn dày lên theo zoom */
+.workspace .ProseMirror { caret-color: transparent; }
+.os-caret { position: fixed; z-index: 40; background: #000; pointer-events: none; }
+@media print { .os-caret { display: none; } }

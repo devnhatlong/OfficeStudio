@@ -1,3 +1,5 @@
+/* Nét kẻ ½ pt (viền bảng, viền đoạn) — khai báo ở .doc để nhận --hair của trang theo mức thu phóng */
+.doc { --rule: max(0.5pt, var(--hair, 0.5pt)); }
 /* Kiểu hiển thị nội dung tài liệu: dùng cho trình soạn thảo và khi xuất HTML. */
 .doc {
   font-family: 'Times New Roman', Times, serif;
@@ -165,7 +167,7 @@
 
 .doc hr {
   border: none;
-  border-top: 1px solid #000;
+  border-top: var(--rule) solid #000;
   margin: 6pt 0 10pt;
 }
 
@@ -188,7 +190,11 @@
 }
 
 .doc table {
-  border-collapse: collapse;
+  /* Kẻ bảng bằng box-shadow thay cho border: border bị làm tròn lên ≥ 1px trước khi phóng to nên dày + nhòe khi zoom,
+     còn box-shadow giữ đúng nét ½ pt / 1 điểm ảnh màn hình. Ô vẽ cạnh trên + trái; bảng vẽ cạnh phải + dưới ở mép ngoài. */
+  border-collapse: separate;
+  border-spacing: 0;
+  box-shadow: var(--rule) 0 0 0 #000, 0 var(--rule) 0 0 #000, var(--rule) var(--rule) 0 0 #000;
   width: 100%;
   margin: 0 0 8pt;
   table-layout: fixed;
@@ -196,7 +202,9 @@
 
 .doc td,
 .doc th {
-  border: 1px solid #000;
+  /* Viền mặc định ½ pt như Word, không mảnh hơn 1 điểm ảnh màn hình (--hair tính theo mức thu phóng) */
+  border: 0;
+  box-shadow: inset var(--rule) 0 0 0 #000, inset 0 var(--rule) 0 0 #000;
   padding: 2pt 0.19cm;
   vertical-align: top;
   min-width: 1em;
@@ -215,23 +223,23 @@
 }
 
 .doc [data-border='bottom'] {
-  border-bottom: 1px solid #000;
+  border-bottom: var(--rule) solid #000;
   padding-bottom: 1pt;
 }
 
 .doc [data-border='top'] {
-  border-top: 1px solid #000;
+  border-top: var(--rule) solid #000;
   padding-top: 1pt;
 }
 
 .doc [data-border='topbottom'] {
-  border-top: 1px solid #000;
-  border-bottom: 1px solid #000;
+  border-top: var(--rule) solid #000;
+  border-bottom: var(--rule) solid #000;
   padding: 1pt 0;
 }
 
 .doc [data-border='box'] {
-  border: 1px solid #000;
+  border: var(--rule) solid #000;
   padding: 1pt 4pt;
 }
 
@@ -381,3 +389,8 @@
   display: inline-block;
   height: 1px;
 }
+
+/* Chữ cái lớn đầu đoạn (Chèn ▸ Drop Cap) */
+.doc p[data-drop-cap]::first-letter { float: left; font-size: 3.6em; line-height: 0.82; margin: 0.08em 0.08em 0 0; }
+.doc p[data-drop-cap='margin']::first-letter { margin-left: -0.85em; margin-right: 0.2em; }
+.doc p[data-drop-cap] { text-indent: 0; }

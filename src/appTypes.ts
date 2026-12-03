@@ -26,6 +26,8 @@ export type ModalState =
   | { kind: 'iconPicker' }
   | { kind: 'options' }
   | { kind: 'applyStyles' }
+  | { kind: 'pageNumberFormat' }
+  | { kind: 'signatureLine' }
   | { kind: 'recover'; data: RecoveryData };
 
 /** Bản tự phục hồi của tài liệu chưa lưu (Tùy chọn ▸ Lưu ▸ Tự phục hồi). */
@@ -69,6 +71,11 @@ export interface AppApi {
   /** Định dạng đoạn/phông mặc định cho tài liệu mới (không đổi tài liệu đang mở). */
   globalDefaults: ParaDefaults | null;
   setGlobalDefaults: (d: ParaDefaults | null) => void;
+  /** Đang sửa đầu trang / chân trang (null = đang sửa thân bài). */
+  hfEdit: { kind: 'header' | 'footer'; page: number } | null;
+  setHfEdit: (v: { kind: 'header' | 'footer'; page: number } | null) => void;
+  /** Trình soạn thảo của đầu trang / chân trang đang sửa. */
+  hfEditor: Editor | null;
   /** Khôi phục bản tự phục hồi. */
   restoreRecovery: (d: RecoveryData) => void;
   /** Phiên bản trước của tệp: mở thành bản sao chưa lưu / ghi lại vào tệp. */
