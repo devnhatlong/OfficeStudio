@@ -1,7 +1,7 @@
 // Chia trang trực quan: đo chiều cao từng khối, chèn khoảng đệm (widget) trước khối
 // bị tràn để nó bắt đầu ở đầu trang sau. Không thay đổi nội dung tài liệu.
 import { Extension } from '@tiptap/react';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
@@ -205,6 +205,31 @@ export const Pagination = Extension.create<{ layout: PageLayout }>({
         },
         props: {
           decorations: (state) => paginationKey.getState(state)?.deco,
+          handleDOMEvents: {
+            // Bấm vào phần trống cuối một trang (vùng đệm chia trang) → con trỏ về cuối nội dung của chính trang đó,
+            // như Word; không để trình duyệt đặt con trỏ vào khối ở trang dưới.
+            mousedown(view, event) {
+              if (event.button !== 0 || event.shiftKey || !layout.enabled) return false;
+              // Vùng đệm có pointer-events: none nên dò theo toạ độ: điểm bấm nằm trong vùng đệm nào.
+              for (const el of Array.from(view.dom.querySelectorAll<HTMLElement>(':scope > .page-spacer'))) {
+                const r = el.getBoundingClientRect();
+                if (event.clientY < r.top || event.clientY > r.bottom || !el.offsetHeight) continue;
+                const scale = r.height / el.offsetHeight;
+                // Ranh giới: giữa khe hai trang — phía trên thuộc trang trên (về cuối nội dung), phía dưới thuộc lề trên trang sau.
+                const boundary = r.bottom - (layout.marginTop + layout.gap / 2) * scale;
+                const pos = view.posAtDOM(el, 0);
+                const $p = view.state.doc.resolve(Math.max(0, pos));
+                const dir = event.clientY < boundary ? -1 : 1;
+                // Chỉ chọn vị trí trong chữ (bỏ qua khối ngắt trang / ảnh đứng cạnh vùng đệm).
+                const sel = Selection.findFrom($p, dir, true) ?? Selection.findFrom($p, -dir, true) ?? TextSelection.near($p, dir);
+                event.preventDefault();
+                view.focus();
+                view.dispatch(view.state.tr.setSelection(sel).scrollIntoView());
+                return true;
+              }
+              return false;
+            },
+          },
         },
         view(view) {
           let raf = 0;

@@ -1,10 +1,11 @@
 // Thước ngang: lề trang (kéo mép vùng xám) và các mốc thụt lề của đoạn hiện tại (kéo như Word):
 //  ▽ trên  = thụt dòng đầu · △ dưới = thụt treo · ▭ dưới △ = thụt trái (cả đoạn) · △ phải = thụt phải.
-import { useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { CM } from '../lib/page';
 import { useT, type TKey } from '../i18n';
 import { sortTabs, type TabAlign, type TabStop } from '../editor/tabs';
+import { cmTo, UNIT_LABEL, useOptions } from '../lib/options';
 
 export interface Indent {
   left: number; // cm, các dòng sau dòng đầu
@@ -77,15 +78,24 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 /** Hình "ngôi nhà" của mốc thụt lề: mũi nhọn hướng xuống (dòng đầu) hoặc lên (treo/phải). */
-const House = ({ down }: { down?: boolean }) => (
-  <svg width="11" height="8" viewBox="0 0 11 8" aria-hidden>
-    <path d={down ? 'M0.5 0.5h10v3.5L5.5 7.5 0.5 4z' : 'M0.5 7.5h10V4L5.5 0.5 0.5 4z'} fill="#fff" stroke="#5f6561" />
-  </svg>
-);
+// Viền đúng 1 điểm ảnh thiết bị ở mọi tỉ lệ màn hình (100%, 125%, 150%…) → không nhòe, không dày lên.
+const hair = () => 1 / (window.devicePixelRatio || 1);
+// Cạnh thẳng vẽ sắc (crispEdges), cạnh xiên khử răng cưa cho mượt — như mốc thước của Word.
+const House = ({ down }: { down?: boolean }) => {
+  const w = hair();
+  return (
+    <svg width="11" height="8" viewBox="0 0 11 8" aria-hidden>
+      <path className="r-fill" d={down ? 'M0.5 0.5h10v3.5L5.5 7.5 0.5 4z' : 'M0.5 7.5h10V4L5.5 0.5 0.5 4z'} fill="#fff" stroke="none" />
+      <path d={down ? 'M0.5 4V0.5h10V4' : 'M0.5 4v3.5h10V4'} fill="none" stroke="#5f6561" strokeWidth={w} shapeRendering="crispEdges" />
+      <path d={down ? 'M0.5 4L5.5 7.5 10.5 4' : 'M0.5 4L5.5 0.5 10.5 4'} fill="none" stroke="#5f6561" strokeWidth={Math.max(w, 0.9)} shapeRendering="geometricPrecision" strokeLinejoin="round" />
+    </svg>
+  );
+};
 
 export function Ruler({ widthCm, zoom, left, right, indent, tabs, defaultTab, onMargins, onIndent, onTabs, onOpenParagraph, onOpenTabs, tabType, spanWidth, columns }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const t = useT();
+  const { units } = useOptions();
   const [preview, setPreview] = useState<Indent | null>(null);
   /** Danh sách tab đang kéo (xem trước); removing = đang kéo xuống khỏi thước để xóa. */
   const [tabPreview, setTabPreview] = useState<{ tabs: TabStop[]; removing: number | null } | null>(null);
@@ -100,14 +110,47 @@ export function Ruler({ widthCm, zoom, left, right, indent, tabs, defaultTab, on
   const fr = cell >= 0 && columns ? widthCm - (left + columns.edges[cell + 1] - columns.pad[1]) : right;
   const fw = widthCm - fl - fr;
 
+  // ---- Kéo dấu cột của bảng (như Word) ----
+  const [colDrag, setColDrag] = useState<{ i: number; cm: number } | null>(null);
+  // Đang kéo dấu cột ra ngoài trang: thước tạm nối dài theo con trỏ (như Word).
+  const extL = colDrag ? Math.min(0, Math.floor(left + colDrag.cm - 1)) : 0;
+  const extR = colDrag ? Math.max(widthCm, Math.ceil(left + colDrag.cm + 1)) : widthCm;
+
+  // Giữ Alt trong lúc kéo đường cột (trên thước hoặc ngay trong bảng): thước thay vạch số bằng số đo mọi khoảng (như Word).
+  const [alt, setAlt] = useState(false);
+  const tableDragging = !!columns && (colDrag != null || document.body.classList.contains('col-resizing'));
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Alt') return;
+      setAlt(e.type === 'keydown');
+      // Đang kéo cột: Alt chỉ để đo, không để trình duyệt / cửa sổ dùng phím Alt.
+      if (document.body.classList.contains('col-resizing') || document.body.classList.contains('ruler-col-drag')) e.preventDefault();
+    };
+    const mouse = (e: MouseEvent) => setAlt(e.altKey);
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('keyup', key, true);
+    window.addEventListener('mousemove', mouse, true);
+    window.addEventListener('mousedown', mouse, true);
+    return () => {
+      window.removeEventListener('keydown', key, true);
+      window.removeEventListener('keyup', key, true);
+      window.removeEventListener('mousemove', mouse, true);
+      window.removeEventListener('mousedown', mouse, true);
+    };
+  }, []);
+  const measuring = tableDragging && alt;
+  const measureStops = columns
+    ? [0, ...columns.edges.map((cm, i) => left + (colDrag?.i === i ? colDrag.cm : cm)), widthCm]
+    : [];
+
   const ticks: { x: number; kind: 'n' | 'h' | 'q'; label?: number }[] = [];
   // Thu nhỏ từ 30% trở xuống (như Word): chỉ đánh số 2, 4, 6…, bỏ vạch phần tư cho đỡ dày.
   const dense = zoom <= 0.3;
-  for (let q = -Math.floor(left * 4); q <= Math.floor((widthCm - left) * 4); q++) {
+  if (!measuring) for (let q = Math.floor((extL - left) * 4); q <= Math.floor((extR - left) * 4); q++) {
     if (dense && q % 4 !== 0) continue;
     const cm = q / 4;
     const x = px(left + cm);
-    if (x < 0 || x > px(widthCm)) continue;
+    if (x < px(extL) || x > px(extR)) continue;
     if (dense) ticks.push(cm % 2 === 0 ? { x, kind: 'n', label: Math.abs(cm) } : { x, kind: 'h' });
     else if (q % 4 === 0) ticks.push({ x, kind: 'n', label: Math.abs(cm) });
     else ticks.push({ x, kind: q % 2 === 0 ? 'h' : 'q' });
@@ -136,19 +179,24 @@ export function Ruler({ widthCm, zoom, left, right, indent, tabs, defaultTab, on
     window.addEventListener('mouseup', up);
   };
 
-  // ---- Kéo dấu cột của bảng (như Word): đổi bề rộng hai cột hai bên, tổng bề rộng bảng giữ nguyên ----
-  const [colDrag, setColDrag] = useState<{ i: number; cm: number } | null>(null);
+  // Dấu giữa: đổi bề rộng hai cột hai bên (tổng giữ nguyên); mép ngoài: dời mép bảng.
   const dragCol = (i: number) => (e: RMouseEvent) => {
     if (!columns || e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     const startX = e.clientX;
     const start = columns.edges[i];
-    const lo = columns.edges[i - 1] + 0.3;
-    const hi = columns.edges[i + 1] - 0.3;
+    const last = columns.edges.length - 1;
+    // Mép ngoài: kéo thoải mái như Word — trái tới mép giấy, phải vượt cả mép giấy (phần vượt bị che).
+    const lo = i > 0 ? columns.edges[i - 1] + 0.3 : -left;
+    const hi = i < last ? columns.edges[i + 1] - 0.3 : widthCm - left + 30;
     let cur = start;
+    setColDrag({ i, cm: cur }); // giữ Alt ngay khi bấm cũng hiện số đo
+    document.body.classList.add('ruler-col-drag');
     const move = (ev: MouseEvent) => {
-      cur = clamp(Math.round((start + (ev.clientX - startX) / (CM * zoom)) * 20) / 20, lo, hi);
+      // Bắt nấc 0,05 cm; giữ Alt thì chỉnh mịn (như Word).
+      const raw = start + (ev.clientX - startX) / (CM * zoom);
+      cur = clamp(ev.altKey ? r2(raw) : Math.round(raw * 20) / 20, lo, hi);
       setColDrag({ i, cm: cur });
       // Đường dóng chấm chạy dọc trang tại mép cột đang kéo (như Word).
       const rect = ref.current?.getBoundingClientRect();
@@ -158,6 +206,7 @@ export function Ruler({ widthCm, zoom, left, right, indent, tabs, defaultTab, on
       window.removeEventListener('mousemove', move);
       window.removeEventListener('mouseup', up);
       document.body.style.cursor = '';
+      document.body.classList.remove('ruler-col-drag');
       setColDrag(null);
       setGuide(null);
       if (Math.abs(cur - start) > 0.01) columns.onMove(i, cur);
@@ -268,7 +317,7 @@ export function Ruler({ widthCm, zoom, left, right, indent, tabs, defaultTab, on
   const marker = (kind: Kind, x: number, cls: string, title: string, shape: ReactNode) => (
     <span
       className={`r-mark ${cls}`}
-      style={{ left: x }}
+      style={{ left: Math.round(x) }}
       title={title}
       onMouseDown={dragIndent(kind)}
       onDoubleClick={onOpenParagraph}
@@ -282,6 +331,7 @@ export function Ruler({ widthCm, zoom, left, right, indent, tabs, defaultTab, on
       {/* Nhiều trang: khung rộng bằng cả lưới trang, thước nằm sát trái = trùng trang đầu (như Word). */}
       <div className="ruler-span" style={spanWidth ? { width: spanWidth } : undefined}>
       <div ref={ref} className="ruler" style={{ width: px(widthCm) }} onMouseDown={dragTab(null)} title={t('tabs.clickToSet')}>
+        {(extL < 0 || extR > widthCm) && <div className="r-ext" style={{ left: px(extL) - 1, width: px(extR - extL) }} />}
         <div className="ruler-margin" style={{ left: 0, width: px(left) }} />
         <div className="ruler-margin" style={{ right: 0, width: px(right) }} />
         {/* Mỗi cột có điểm đầu / điểm cuối riêng như Word: khoảng đệm ô hai bên dấu cột tô xám. */}
@@ -307,7 +357,7 @@ export function Ruler({ widthCm, zoom, left, right, indent, tabs, defaultTab, on
 
         {marker('first', px(fl + ind.left + ind.first), 'r-first', t('ruler.first'), <House down />)}
         {marker('hanging', px(fl + ind.left), 'r-hanging', t('ruler.hanging'), <House />)}
-        {marker('left', px(fl + ind.left), 'r-leftbox', t('ruler.indent'), <svg width="11" height="5" viewBox="0 0 11 5" aria-hidden><rect x="0.5" y="0.5" width="10" height="4" fill="#fff" stroke="#5f6561" /></svg>)}
+        {marker('left', px(fl + ind.left), 'r-leftbox', t('ruler.indent'), <svg width="11" height="5" viewBox="0 0 11 5" aria-hidden><rect x="0.5" y="0.5" width="10" height="4" fill="#fff" stroke="#5f6561" strokeWidth={hair()} /></svg>)}
         {marker('right', px(widthCm - fr - ind.right), 'r-right', t('ruler.indentRight'), <House />)}
 
         {defaults.map((p) => (
@@ -329,20 +379,27 @@ export function Ruler({ widthCm, zoom, left, right, indent, tabs, defaultTab, on
           </span>
         ))}
         {tabPreview?.removing != null && <span className="r-tab removing" style={{ left: px(fl + tabPreview.removing) }} />}
-        {/* Dấu cột của bảng (con trỏ đang trong bảng): mép ngoài chỉ để nhìn, mép giữa kéo được. */}
-        {columns?.edges.map((cm, i) => {
-          const inner = i > 0 && i < columns.edges.length - 1;
-          const at = colDrag?.i === i ? colDrag.cm : cm;
-          return (
-            <span
-              key={`col${i}`}
-              className={`r-col ${inner ? 'movable' : ''}`}
-              style={{ left: px(left + at) }}
-              title={inner ? t('ruler.column') : undefined}
-              onMouseDown={inner ? dragCol(i) : (e) => e.stopPropagation()}
-            />
-          );
-        })}
+        {/* Dấu cột của bảng (con trỏ đang trong bảng): kéo được mọi dấu, kể cả hai mép ngoài (như Word). */}
+        {columns?.edges.map((cm, i) => (
+          <span
+            key={`col${i}`}
+            className="r-col movable"
+            style={{ left: px(left + (colDrag?.i === i ? colDrag.cm : cm)) }}
+            title={t('ruler.column')}
+            onMouseDown={dragCol(i)}
+          />
+        ))}
+        {/* Đang kéo đường cột và giữ Alt (như Word): hiện mọi khoảng đo ◄ 2.92 cm ► — mép giấy → bảng, từng cột, bảng → mép giấy. */}
+        {measuring &&
+          measureStops.slice(1).map((b, k) => {
+            const a = measureStops[k];
+            if (b - a < 0.05) return null;
+            return (
+              <span key={`m${k}`} className="r-measure" style={{ left: px(a), width: px(b - a) }}>
+                <span>{`${Number(cmTo(b - a, units).toFixed(2))} ${UNIT_LABEL[units]}`}</span>
+              </span>
+            );
+          })}
       </div>
       </div>
       {guide &&

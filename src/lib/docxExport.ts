@@ -584,8 +584,10 @@ function table(n: JSONContent, ctx: Ctx): Table {
       }),
     });
   });
+  const indentCm = Number(n.attrs?.indent) || 0;
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
+    ...(indentCm ? { indent: { size: Math.round(indentCm * 567), type: WidthType.DXA } } : {}),
     borders: { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border },
     rows,
   });

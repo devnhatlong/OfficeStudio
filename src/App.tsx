@@ -863,12 +863,22 @@ export default function App() {
           // Khoảng đệm ô (vùng xám hai bên dấu cột) và cột đang đứng (mốc thụt lề tính theo ô này), như Word.
           pad: [(parseFloat(cs.paddingLeft) || 0) / CM, (parseFloat(cs.paddingRight) || 0) / CM],
           current: $sel.index(td + 1),
+          // Như Word: mép trái ngoài cùng = dời bảng (thụt trái) và đổi cỡ cột đầu; mép phải ngoài cùng = đổi cỡ cột cuối;
+          // dấu ở giữa = đổi cỡ hai cột kề nhau. Kéo được cả ra ngoài trang (phần vượt mép giấy bị che).
           onMove: (i, cm) => {
             const widths = rects.map((r) => r.width / zoom);
             const delta = (cm - edges[i]) * CM;
-            widths[i - 1] += delta;
-            widths[i] -= delta;
-            setTableColumnWidths(editor.view, tablePos, widths);
+            const n = widths.length;
+            let indent: number | undefined;
+            if (i === 0) {
+              widths[0] -= delta;
+              indent = ((editor.state.doc.nodeAt(tablePos)?.attrs.indent as number) || 0) + (cm - edges[0]);
+            } else if (i === n) widths[n - 1] += delta;
+            else {
+              widths[i - 1] += delta;
+              widths[i] -= delta;
+            }
+            setTableColumnWidths(editor.view, tablePos, widths, indent);
           },
         };
       }
@@ -996,6 +1006,8 @@ export default function App() {
                       width: W,
                       '--pm-padding': `${m.top * CM + vOffset}px ${m.right * CM}px ${m.bottom * CM}px ${m.left * CM}px`,
                       '--pm-min-height': `${stackH}px`,
+                      // Lề phải: bảng được rộng quá lề tới mép giấy, phần vượt mép giấy bị che (như Word).
+                      '--pm-right': `${m.right * CM}px`,
                       '--valign-offset': `${vOffset}px`,
                     } as CSSProperties
                   }

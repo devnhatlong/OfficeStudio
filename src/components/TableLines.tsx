@@ -28,15 +28,20 @@ export function TableLines({ editor, outerRef, zoom }: { editor: Editor; outerRe
         for (const table of Array.from(editor.view.dom.querySelectorAll('table'))) {
           const t = table.getBoundingClientRect();
           if (!t.width) continue;
+          // Bảng rộng quá mép giấy: phần vượt bị che (vùng bọc bảng cắt tại mép giấy) — đường kẻ cũng cắt theo.
+          const wrap = table.parentElement?.classList.contains('tableWrapper') ? table.parentElement.getBoundingClientRect() : null;
+          const maxX = (wrap ? Math.min(wrap.right, t.right) : t.right) - o.left;
+          const H = (a: number, b1: number, b2: number) => b1 < maxX && out.push({ h: true, a, b1, b2: Math.min(b2, maxX) });
+          const V = (a: number, b1: number, b2: number) => a <= maxX + 0.5 && out.push({ h: false, a, b1, b2 });
           for (const row of Array.from(table.rows)) {
             for (const cell of Array.from(row.cells)) {
               const r = cell.getBoundingClientRect();
-              out.push({ h: true, a: r.top - o.top, b1: r.left - o.left, b2: r.right - o.left }); // cạnh trên
-              out.push({ h: false, a: r.left - o.left, b1: r.top - o.top, b2: r.bottom - o.top }); // cạnh trái
+              H(r.top - o.top, r.left - o.left, r.right - o.left); // cạnh trên
+              V(r.left - o.left, r.top - o.top, r.bottom - o.top); // cạnh trái
             }
           }
-          out.push({ h: true, a: t.bottom - o.top, b1: t.left - o.left, b2: t.right - o.left }); // mép dưới
-          out.push({ h: false, a: t.right - o.left, b1: t.top - o.top, b2: t.bottom - o.top }); // mép phải
+          H(t.bottom - o.top, t.left - o.left, t.right - o.left); // mép dưới
+          V(t.right - o.left, t.top - o.top, t.bottom - o.top); // mép phải (bỏ nếu đã vượt mép giấy)
         }
         // Phần lẻ (điểm ảnh thiết bị) của góc lớp vẽ, để đặt lớp vẽ đúng lưới điểm ảnh.
         const frac = (v: number) => ((v * dpr) % 1 + 1) % 1;

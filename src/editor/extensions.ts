@@ -17,7 +17,7 @@ import { clearCharFormatting, cycleCase, growFont, lastUsed, stepFont } from './
 import { DocImage } from './image';
 import { formatNumber, parseLevels, type HeadingNumberingAttr } from './lists';
 import { applyFxPatch, cssText, fxCss, fxOf, parseFx, toggleFx } from './fontFx';
-import { Plugin } from '@tiptap/pm/state';
+import { Plugin, TextSelection } from '@tiptap/pm/state';
 import { AutoCorrect } from './autocorrect';
 import { TableFit } from './tableFit';
 
@@ -341,18 +341,55 @@ export const PageBreak = Node.create({
   },
   addCommands() {
     return {
+      // Như Word: tách đoạn tại con trỏ — phần trước ở lại trang trên (kể cả khi là đoạn trống), rồi ngắt trang,
+      // phần sau sang trang mới và con trỏ đứng đầu phần sau. (Trước đây ngắt trang thay luôn đoạn trống
+      // nên trang trên không còn chỗ đặt con trỏ, bấm vào là nhảy xuống trang dưới.)
       setPageBreak:
         () =>
-        ({ chain, state }) => {
-          const atEnd = state.selection.$to.pos >= state.doc.content.size - 1;
-          return chain()
-            .insertContent(atEnd ? [{ type: 'pageBreak' }, { type: 'paragraph' }] : { type: 'pageBreak' })
-            .run();
+        ({ chain, state, tr, dispatch }) => {
+          const type = state.schema.nodes.pageBreak;
+          const { $from } = state.selection;
+          if ($from.depth !== 1 || !$from.parent.isTextblock) {
+            const atEnd = state.selection.$to.pos >= state.doc.content.size - 1;
+            return chain()
+              .insertContent(atEnd ? [{ type: 'pageBreak' }, { type: 'paragraph' }] : { type: 'pageBreak' })
+              .run();
+          }
+          if (dispatch) {
+            tr.deleteSelection();
+            const pos = tr.selection.from;
+            tr.split(pos);
+            tr.insert(pos + 1, type.create());
+            tr.setSelection(TextSelection.create(tr.doc, pos + 3)).scrollIntoView();
+          }
+          return true;
         },
     };
   },
   addKeyboardShortcuts() {
     return { 'Mod-Enter': () => this.editor.commands.setPageBreak() };
+  },
+  addProseMirrorPlugins() {
+    // Ngắt trang luôn có một đoạn văn phía trước (trang trên phải có chỗ đặt con trỏ, như Word) —
+    // sửa cả tài liệu cũ / tệp mở vào có ngắt trang đứng đầu hoặc hai ngắt trang liền nhau.
+    return [
+      new Plugin({
+        appendTransaction(trs, _old, state) {
+          if (!trs.some((t) => t.docChanged)) return null;
+          const para = state.schema.nodes.paragraph;
+          const fix: number[] = [];
+          state.doc.forEach((node, offset, i) => {
+            if (node.type.name !== 'pageBreak') return;
+            const prev = i > 0 ? state.doc.child(i - 1) : null;
+            if (!prev || !prev.isTextblock) fix.push(offset);
+          });
+          if (!fix.length) return null;
+          const tr = state.tr;
+          for (const pos of fix.reverse()) tr.insert(pos, para.create());
+          return tr;
+        },
+      }),
+    ];
   },
 });
 
